@@ -46,12 +46,12 @@ Thứ tự: H1 → (H2, H3, H8) → H4 → (H5, H6) → H7; H9 làm song song t�
 ### Backend mở đường
 
 ### B1. Refresh token rotation nguyên tử (P0, cần cho H4)
-- [ ] Thêm `RefreshTokenRepository.revokeIfActive(String tokenHash, Instant now)` trả về số dòng (hoặc `Optional<RefreshToken>`).
-- [ ] Cài đặt bằng `@Modifying @Query("UPDATE ... SET revoked = true WHERE tokenHash = :hash AND revoked = false AND expiresAt > :now")` trong `RefreshTokenJpaRepository`.
-- [ ] Sửa `AuthService.refresh`: chỉ cấp token mới khi cập nhật đúng 1 dòng, vẫn trong `TransactionRunner`.
-- [ ] Lấy `now` từ `Clock`.
-- [ ] Test E2E: 8 request refresh đồng thời cùng một token, đúng 1 thành công, 7 nhận 401.
-- [ ] Test: lỗi khi lưu token mới làm rollback, token cũ vẫn chưa bị thu hồi.
+- [x] Thêm `RefreshTokenRepository.revokeIfActive(String tokenHash, Instant now)` trả về số dòng (hoặc `Optional<RefreshToken>`).
+- [x] Cài đặt bằng `@Modifying @Query("UPDATE ... SET revoked = true WHERE tokenHash = :hash AND revoked = false AND expiresAt > :now")` trong `RefreshTokenJpaRepository`.
+- [x] Sửa `AuthService.refresh`: chỉ cấp token mới khi cập nhật đúng 1 dòng, vẫn trong `TransactionRunner`.
+- [x] Lấy `now` từ `Clock`.
+- [x] Test E2E: 8 request refresh đồng thời cùng một token, đúng 1 thành công, 7 nhận 401.
+- [x] Test: lỗi khi lưu token mới làm rollback, token cũ vẫn chưa bị thu hồi.
 
 ### A7. Profile, Swagger, CORS, forwarded headers (P0, cần cho H7, H8)
 - [ ] Tạo `application-dev.yml` và `application-prod.yml`; giá trị dev chỉ nằm trong profile dev.
