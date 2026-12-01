@@ -228,6 +228,24 @@ class AuthE2eTest extends E2eTestBase {
     }
 
     @Test
+    void refreshConcurrentSameTokenOnlyOneSucceedsOthersGet401() throws Exception {
+        Actor actor = registerAndLogin();
+        List<Res> results = concurrently(8, () -> post(API + "/auth/refresh-token")
+                .json(obj("refreshToken", actor.refreshToken())).send());
+
+        List<Res> successful = results.stream().filter(result -> result.status() == 200).toList();
+        assertThat(results).extracting(Res::status).containsExactlyInAnyOrder(200, 401, 401, 401, 401, 401, 401, 401);
+        results.stream().filter(result -> result.status() == 401).forEach(result -> assertError(result, 401));
+
+        JsonNode tokens = successful.getFirst().json();
+        String accessToken = tokens.path("accessToken").asText();
+        String refreshToken = tokens.path("refreshToken").asText();
+        assertThat(refreshToken).isNotBlank().isNotEqualTo(actor.refreshToken());
+        assertStatus(get(API + "/users/me").bearer(accessToken).send(), 200);
+        assertStatus(post(API + "/auth/refresh-token").json(obj("refreshToken", refreshToken)).send(), 200);
+    }
+
+    @Test
     void refreshUnknownTokenReturns401() {
         Res r = post(API + "/auth/refresh-token").json(obj("refreshToken", "garbage-" + uniq())).send();
         assertError(r, 401);
