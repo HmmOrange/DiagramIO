@@ -73,11 +73,12 @@ public class AuthService {
      */
     public AuthTokens refresh(String rawRefreshToken) {
         return transactionRunner.inTransaction(() -> {
-            RefreshToken current = refreshTokenRepository.findByTokenHash(hash(rawRefreshToken))
-                    .filter(t -> t.isUsable(clock.instant()))
-                    .orElseThrow(() -> new UnauthorizedException("Invalid or expired refresh token"));
-            refreshTokenRepository.save(current.revoke());
-            User user = userRepository.findById(current.userId())
+            String tokenHash = hash(rawRefreshToken);
+            if (refreshTokenRepository.revokeIfActive(tokenHash, clock.instant()) != 1) {
+                throw new UnauthorizedException("Invalid or expired refresh token");
+            }
+            User user = refreshTokenRepository.findByTokenHash(tokenHash)
+                    .flatMap(token -> userRepository.findById(token.userId()))
                     .orElseThrow(() -> new UnauthorizedException("Invalid or expired refresh token"));
             return issueTokens(user);
         });

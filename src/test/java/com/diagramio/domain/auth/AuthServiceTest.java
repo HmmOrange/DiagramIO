@@ -3,9 +3,9 @@ package com.diagramio.domain.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +26,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 class AuthServiceTest {
 
@@ -40,7 +41,7 @@ class AuthServiceTest {
     // Runner giả: chạy thẳng khối code, đồng thời ghi lại để kiểm tra transaction được dùng đúng chỗ
     private int transactionsStarted;
     private boolean insideTransaction;
-    private final List<Boolean> refreshTokenSavedInsideTransaction = new ArrayList<>();
+    private final List<Boolean> refreshTokenWritesInsideTransaction = new ArrayList<>();
     private final TransactionRunner recordingTransaction = new TransactionRunner() {
         @Override
         public <T> T inTransaction(Supplier<T> work) {
@@ -75,7 +76,7 @@ class AuthServiceTest {
 
         when(userRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(refreshTokenRepository.save(any())).thenAnswer(inv -> {
-            refreshTokenSavedInsideTransaction.add(insideTransaction);
+            refreshTokenWritesInsideTransaction.add(insideTransaction);
             return inv.getArgument(0);
         });
     }
@@ -148,32 +149,26 @@ class AuthServiceTest {
     // ---- refresh ----
 
     @Test
-    void refreshRevokesOldTokenAndIssuesNewOne() {
+    void refreshRevokesOldTokenAndSavesReplacementInsideOneTransaction() {
         RefreshToken stored = storedToken("old-token", NOW.plusSeconds(60), false);
+        when(refreshTokenRepository.revokeIfActive(stored.tokenHash(), NOW)).thenAnswer(inv -> {
+            refreshTokenWritesInsideTransaction.add(insideTransaction);
+            return 1;
+        });
         when(userRepository.findById(USER.id())).thenReturn(Optional.of(USER));
 
         AuthTokens tokens = authService.refresh("old-token");
 
+        assertThat(tokens.accessToken()).isEqualTo("access-for-uet");
         assertThat(tokens.refreshToken()).isNotEqualTo("old-token");
         ArgumentCaptor<RefreshToken> saved = ArgumentCaptor.forClass(RefreshToken.class);
-        verify(refreshTokenRepository, times(2)).save(saved.capture());
-        List<RefreshToken> all = saved.getAllValues();
-        assertThat(all.get(0).id()).isEqualTo(stored.id());
-        assertThat(all.get(0).revoked()).isTrue();
-        assertThat(all.get(1).tokenHash()).isEqualTo(AuthService.hash(tokens.refreshToken()));
-        assertThat(all.get(1).revoked()).isFalse();
-    }
-
-    @Test
-    void refreshRevokesAndSavesInsideOneTransaction() {
-        storedToken("old-token", NOW.plusSeconds(60), false);
-        when(userRepository.findById(USER.id())).thenReturn(Optional.of(USER));
-
-        authService.refresh("old-token");
-
+        InOrder writes = inOrder(refreshTokenRepository);
+        writes.verify(refreshTokenRepository).revokeIfActive(stored.tokenHash(), NOW);
+        writes.verify(refreshTokenRepository).save(saved.capture());
+        assertThat(saved.getValue().tokenHash()).isEqualTo(AuthService.hash(tokens.refreshToken()));
+        assertThat(saved.getValue().revoked()).isFalse();
         assertThat(transactionsStarted).isEqualTo(1);
-        // cả hai lần ghi (thu hồi token cũ, lưu token mới) đều nằm trong transaction
-        assertThat(refreshTokenSavedInsideTransaction).containsExactly(true, true);
+        assertThat(refreshTokenWritesInsideTransaction).containsExactly(true, true);
     }
 
     @Test
@@ -186,28 +181,15 @@ class AuthServiceTest {
     }
 
     @Test
-    void refreshRejectsRevokedToken() {
-        storedToken("old-token", NOW.plusSeconds(60), true);
+    void refreshRejectsTokenWhenNoRowIsRevoked() {
+        String tokenHash = AuthService.hash("old-token");
+        when(refreshTokenRepository.revokeIfActive(tokenHash, NOW)).thenReturn(0);
 
         assertThatThrownBy(() -> authService.refresh("old-token"))
                 .isInstanceOf(UnauthorizedException.class);
+        verify(refreshTokenRepository).revokeIfActive(tokenHash, NOW);
+        verify(refreshTokenRepository, never()).findByTokenHash(any());
         verify(refreshTokenRepository, never()).save(any());
-    }
-
-    @Test
-    void refreshRejectsExpiredToken() {
-        storedToken("old-token", NOW.minusSeconds(1), false);
-
-        assertThatThrownBy(() -> authService.refresh("old-token"))
-                .isInstanceOf(UnauthorizedException.class);
-    }
-
-    @Test
-    void refreshRejectsUnknownToken() {
-        when(refreshTokenRepository.findByTokenHash(any())).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> authService.refresh("made-up"))
-                .isInstanceOf(UnauthorizedException.class);
     }
 
     // ---- logout ----

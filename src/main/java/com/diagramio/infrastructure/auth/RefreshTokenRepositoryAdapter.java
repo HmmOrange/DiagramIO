@@ -2,6 +2,7 @@ package com.diagramio.infrastructure.auth;
 
 import com.diagramio.domain.auth.RefreshToken;
 import com.diagramio.domain.auth.RefreshTokenRepository;
+import java.time.Instant;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
@@ -18,6 +19,11 @@ public class RefreshTokenRepositoryAdapter implements RefreshTokenRepository {
     @Override
     public Optional<RefreshToken> findByTokenHash(String tokenHash) {
         return jpaRepository.findByTokenHash(tokenHash).map(RefreshTokenEntity::toDomain);
+    }
+
+    @Override
+    public int revokeIfActive(String tokenHash, Instant now) {
+        return jpaRepository.revokeIfActive(tokenHash, now);
     }
 
     @Override
