@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: "3.11"
 
-      - run: pip install kaggle
+      - run: pip install kaggle six
 
       - name: Push notebook (starts a run on Kaggle)
         run: kaggle kernels push -p notebooks/
