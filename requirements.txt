@@ -1,0 +1,10 @@
+locust
+psutil
+requests
+pandas
+numpy
+matplotlib
+ipython
+ipykernel
+jupyter
+nbconvert

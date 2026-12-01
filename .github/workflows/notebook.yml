@@ -1,0 +1,51 @@
+name: Run Kaggle notebook
+
+on:
+  push:
+    branches: [main]
+    paths: ["notebooks/diagramio.ipynb", "notebooks/kernel-metadata.json"]
+  workflow_dispatch:
+
+jobs:
+  kaggle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      KERNEL: chicongn/DiagramIO   # must match "id" in notebooks/kernel-metadata.json
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: pip install kaggle
+
+      - name: Push notebook (starts a run on Kaggle)
+        run: kaggle kernels push -p notebooks/
+
+      - name: Wait for the Kaggle run to finish
+        run: |
+          for i in $(seq 1 330); do
+            out=$(kaggle kernels status "$KERNEL")
+            echo "[$i] $out"
+            case "$out" in
+              *COMPLETE*) exit 0 ;;
+              *ERROR*|*CANCEL*) exit 1 ;;
+            esac
+            sleep 60
+          done
+          echo "Timed out waiting for Kaggle"; exit 1
+
+      - name: Download output
+        if: always()
+        run: kaggle kernels output "$KERNEL" -p kaggle-output/ || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kaggle-output
+          path: kaggle-output/
+          if-no-files-found: warn

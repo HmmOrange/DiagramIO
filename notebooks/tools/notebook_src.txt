@@ -1,0 +1,1226 @@
+#%% md
+# DiagramIO — Kiểm thử & Benchmark
+
+Notebook thiết lập môi trường, build, kiểm thử, đo hiệu năng/tài nguyên/mở rộng, kiểm thử bảo mật và tổng hợp báo cáo cho [DiagramIO](https://github.com/Phamminh161005/DiagramIO). Đánh giá theo **hộp đen** qua HTTP API `/api/v1`; mọi con số được quy về **thang đo** ở mục 0.2 (mã P/R/S/SEC/I/Q).
+
+**Cách dùng**
+- Bật **Internet** trong Kaggle Settings. Chạy lần lượt **Bước 1 → 12**. Dữ liệu nằm ở `/kaggle/working/bench`.
+- Khởi động lại kernel: chạy lại **Bước 1** rồi tiếp tục từ bước cần.
+- Chọn phiên bản bằng `ACTIVE` ở Bước 1. Đổi phiên bản: chạy lại Bước 4 → 11, rồi Bước 12.
+- Chạy lại một cell đo sẽ **bỏ qua** lần đo đã có (tiếp tục được sau khi bị ngắt); `force=True` để đo lại.
+
+| Bước | Nội dung | Thước đo sinh ra | Cần chạy trước |
+|---|---|---|---|
+| 0 | Tổng quan, thang đo, cổng hợp lệ | — | — |
+| 1 | Cấu hình | — | — |
+| 2 | Môi trường: phần cứng, cài đặt, PostgreSQL | — | 1 |
+| 3 | Ghi harness + **tự kiểm tra harness** (không cần app) | — | 1, 2 |
+| 4 | Build + test đơn vị (**cổng G1**) | Q1, Q2, Q3, R8 | 3 |
+| 5 | Smoke test + kiểm tra hợp đồng API | — | 4 |
+| 6 | Seed dữ liệu → template DB | — | 5 |
+| 7 | Kiểm tra máy đo (Locust có phải nút thắt?) — **tự chỉnh `locust_processes`** | — | 6 |
+| 8 | Hiệu năng & tài nguyên — kịch bản `core` | P1–P5, R1–R7, S1 | 7 |
+| 9 | Khả năng mở rộng | S1–S5 | 8 |
+| 10 | Đo theo từng API (chẩn đoán) | giải thích P/R/S | 6 |
+| 11 | Bảo mật & toàn vẹn | SEC1–SEC8, I1 | 6 |
+| 12 | **Báo cáo tiếng Việt** (kết luận → bảng theo câu hỏi → việc cần sửa → so sánh) | tất cả | — |
+| 13 | **Chọn commit trên `main` để đo & so sánh** với baseline hoặc commit khác | tất cả | 1, 2, 3 |
+
+#%% md
+## 0.1 Cổng hợp lệ (gate) là gì?
+
+Một **cổng** là điều kiện tiên quyết để một con số **được phép đọc và so sánh**. Ví dụ: nếu 5 % request trả lỗi thì p95 thấp chưa chắc là "nhanh" — có thể server trả lỗi nhanh. Vì vậy thay vì in con số, scorecard in **`✗ Gx (lý do)`** và bảng so sánh ghi **"không so sánh"**.
+
+| Cổng | Điều kiện đạt | Chặn các thước đo | Nguồn trong thang đo |
+|---|---|---|---|
+| **G1** build/test | build thành công; `mvn test` thoát 0; ≥ 1 test; 0 failure, 0 error | mọi so sánh giữa phiên bản | Q1 "có test đỏ thì không so sánh" |
+| **G2** lần đo tải | **mọi** lần lặp của cấu hình: 0 lỗi (P5), Locust thoát 0, có request, Locust không bão hòa CPU (≥ 85 %/process) | P1–P4, R1–R7, S1, S2, S4, S5 | P5 "khác 0 thì các số khác mất ý nghĩa"; P1 "chỉ hợp lệ khi qua cổng G2" |
+| **G3** bộ bảo mật | 3 check đối chứng (FUNC-01..03) PASS và không có ERROR ở nhóm bắt buộc | SEC1, SEC2, SEC6, I1 | nếu server **từ chối mọi thứ** thì mọi check phân quyền đều PASS giả — đối chứng phát hiện việc đó |
+
+Các thước đo **bất biến** (S3 số cập nhật bị mất, I1) **không** bị cổng G2 che: chúng luôn được báo cáo.
+
+#%% md
+## 0.2 Thang đo
+
+**A. Hiệu suất: thời gian đáp ứng và dung lượng** (kịch bản `core`)
+
+| Mã | Thước đo | Đại lượng đo | Cách đo | Mục đích | Mức |
+|---|---|---|---|---|---|
+| P1 | Throughput đỉnh | Dung lượng xử lý tối đa duy trì được (req/s) | Locust `Requests/s` sau ramp-up, ở mức bão hòa, loại dòng login | So sánh năng lực phục vụ; chỉ hợp lệ khi qua cổng G2 | ★★★ |
+| P2 | p95 @10/50/100 user | Độ trễ đuôi dưới tải | Percentile 95 của Locust (làm tròn 10 ms khi > 100 ms) | So chất lượng dịch vụ tại cùng mức tải (p95 @50 là số chính) | ★★★ |
+| P3 | p50 @1 user | Thời gian phục vụ thuần, không có hàng đợi | Trung vị khi chỉ 1 user | Tách chi phí xử lý một request khỏi hiệu ứng hàng đợi; ít nhiễu nhất | ★★★ |
+| P4 | p99 | Độ trễ đuôi cực đoan | Percentile 99 | Phát hiện đứng hình do GC hoặc khóa; nhiễu hơn p95 | ★★ |
+| P5 | Tỉ lệ lỗi | Tính đúng của phản hồi dưới tải | Sai status hoặc thiếu trường JSON | **Cổng hợp lệ**: khác 0 thì các số khác mất ý nghĩa | ★★★ (cổng) |
+
+**B. Sử dụng tài nguyên**
+
+| Mã | Thước đo | Đại lượng đo | Cách đo | Mục đích | Mức |
+|---|---|---|---|---|---|
+| R1 | CPU-ms/request | Chi phí CPU của một đơn vị công việc | `psutil` mỗi 1 s, tích phân (java + postgres), chia số request | Hiệu quả không phụ thuộc mức bão hòa | ★★★ |
+| R2 | Số câu SQL/request | Mức truy cập CSDL | `pg_stat_statements`, reset đúng lúc hết ramp-up | Thiết kế truy cập dữ liệu (N+1, cache, gộp truy vấn) | ★★★ |
+| R3 | Byte/response | Lượng dữ liệu truyền | `Average Content Size` | Nén, phân trang, kích thước payload | ★★ |
+| R4 | RSS đỉnh của Java | Bộ nhớ | `psutil` | Chi phí bộ nhớ khi tải | ★★ |
+| R5 | Tăng dung lượng DB/request | Chi phí lưu trữ | `pg_database_size` trước/sau | Hiệu quả lưu phiên bản sơ đồ | ★★ |
+| R6 | Tổng GC pause | Gián đoạn do GC | `-Xlog:gc` | Giải thích đuôi độ trễ | ★★ |
+| R7 | Độ dốc RSS | Rò rỉ bộ nhớ | Hồi quy RSS theo thời gian | Chỉ có nghĩa khi chạy ≥ 10–15 phút | ☆ |
+| R8 | Khởi động, kích thước jar, thời gian build | Chi phí triển khai | Đo trực tiếp | Mô tả | ☆ |
+
+**C. Khả năng mở rộng**
+
+| Mã | Thước đo | Đại lượng đo | Cách đo | Mục đích | Mức |
+|---|---|---|---|---|---|
+| S1 | Đường cong tải | Dạng đường RPS và p95 theo số user | `core` ở 1 → 200 user | Điểm bão hòa và cách hệ thống xuống cấp | ★★★ |
+| S2 | Độ nhạy theo dữ liệu | Hiệu suất khi dữ liệu tăng | p95 `readheavy`, seed large / tiny | Thiết kế truy vấn, chỉ mục, phân trang | ★★★ |
+| S3 | Tranh chấp | Tính đúng và thông lượng khi nhiều người sửa cùng sơ đồ | `hot`: cập nhật thành công/s, tỉ lệ 409, **cập nhật bị mất** = (version sau − trước) − số PUT thành công | Kiểm chứng khóa lạc quan; cập nhật bị mất = 0 là bất biến | ★★★ / ★★ |
+| S4 | Mở rộng dọc | Hiệu suất khi tăng core | RPS(k) / (k · RPS(1)) bằng `taskset` | Mức tận dụng thêm core | ★★ |
+| S5 | Mở rộng ngang | Hiệu suất khi tăng số bản app | nginx + N bản | Chỉ có nghĩa nếu app không giữ state | ☆ |
+
+**D. Bảo mật** (46 check hộp đen + 23 test lạm dụng)
+
+| Mã | Thước đo | Cách đo | Mức |
+|---|---|---|---|
+| SEC1 | Phân quyền (AUTHZ, kể cả actuator) | Ma trận quyền: người lạ, link VIEW/EDIT, link bị thu hồi, token chéo sơ đồ | ★★★ |
+| SEC2 | Xác thực (AUTHN) | Token rác/sửa/`alg=none`, refresh một lần, logout | ★★★ |
+| SEC3 | Chống lạm dụng | B01–B10: số lần sai trước khi bị chặn, tốc độ đoán tối đa, qua mặt bằng `X-Forwarded-For` | ★★★ |
+| SEC4 | Tấn công token (T01–T04) | Sửa payload, nhầm loại token, dùng lại refresh token | ★★ |
+| SEC5 | Đầu vào và robustness | INPUT, D01–D06: không 5xx, không treo | ★★ |
+| SEC6 | Hồi quy sau tải | Chạy lại nhóm bắt buộc sau khi chịu tải | ★★ |
+| SEC7 | Header (`nosniff`, CORS, banner, `no-store`) | H01–H03 | ☆ |
+| SEC8 | Điểm tổng PASS/(PASS+FAIL) | Tỉ lệ không trọng số — kèm tỉ lệ nhóm bắt buộc và danh sách FAIL | ☆ |
+
+**E. Toàn vẹn dữ liệu và chất lượng build/kiến trúc**
+
+| Mã | Thước đo | Cách đo | Mức |
+|---|---|---|---|
+| I1 | Toàn vẹn (INT-01..05) | Version cũ → 409; version tăng đúng 1; restore đúng; 12 PUT đồng thời không mất cập nhật; xóa sơ đồ thì link chết | ★★★ |
+| Q1 | Test đơn vị/MockMvc đạt | Maven surefire — **cổng**: có test đỏ thì không so sánh | ★★★ (cổng) |
+| Q2 | ArchUnit | Surefire | ★★★ |
+| Q3 | Thời gian build | Đo trực tiếp | ☆ |
+
+#%% md
+## 0.3 Thước đo → nơi hiện thực
+
+| Mã | Bước | Hiện thực |
+|---|---|---|
+| P1–P5, R1–R6 | 8.1 | kịch bản `core` (case C00) ở 1/10/50/100 user × `repeats`; P5 là cổng G2 |
+| R7 | 8.3 | lần đo `soak` ≥ 15 phút (tùy chọn); lần đo 3 phút chỉ in ☆ |
+| R8, Q3 | 4.3 | thời gian build lạnh + ấm (Q3 dùng build ấm), kích thước jar; khởi động đo mỗi lần chạy |
+| Q1, Q2, G1 | 4.4 | `mvn test` + surefire XML; ArchUnit = các lớp test import `com.tngtech.archunit` |
+| S1 | 8.1 + 9.1 | `core` 1 → 200 user; điểm bão hòa = mức tải nhỏ nhất đạt ≥ 95 % P1 |
+| S2 | 9.2 | `readheavy` @50 trên seed `tiny` và `large` |
+| S3 | 9.3 | `hot` (= case E10); mất cập nhật = \|(sau − trước) − PUT 200\| + PUT 200 với version cũ |
+| S4 / S5 | 9.4 / 9.5 | `taskset` (postgres + Locust ghim cố định, chỉ app đổi số core) / nginx + N bản |
+| SEC1 | 11.1 | AUTHZ-01..16 + HTTP-03 (actuator) |
+| SEC2 | 11.1 | AUTHN-01..09 |
+| SEC3 | 11.3 | B01–B10 + AUTHN-10 |
+| SEC4 | 11.3 | T01–T04 |
+| SEC5 | 11.1 + 11.3 | INPUT-01..09 + D01–D06 (timeout = FAIL "treo") |
+| SEC6 | 11.2 | nhóm bắt buộc chạy lại ngay sau `core` @50 |
+| SEC7 | 11.1 + 11.3 | HTTP-01/02 + H01–H03 |
+| SEC8 | 12 | điểm tổng + FAIL bắt buộc / FAIL khác |
+| I1 | 11.1 | INT-01..05 |
+| (chẩn đoán) | 10 | 35 case theo API: giải thích *vì sao* P/R/S thay đổi |
+
+#%% md
+## 0.4 Đã sửa so với notebook cũ
+
+**Test cho kết quả sai**
+- **INT-04 / I1**: 12 PUT cùng version phải ra **đúng 1 thành công + 11 × 409** và tiêu đề cuối khớp người thắng. Cách cũ (`final == v + ok`) PASS cả khi server nhận mọi PUT và tăng version nguyên tử.
+- **INT-03 / I1**: kiểm tra PUT đổi data thực sự thành công trước khi restore; so **toàn bộ data** với snapshot (không chỉ số node), kiểm tra bản sao lưu +1 và version +1.
+- **S3**: thêm `--stop-timeout` (request đang bay không bị giết → không báo động giả) và kiểm tra **từng PUT**: version trả về phải = version gửi + 1; nếu không, đó là cập nhật bị mất mà công thức cũ không thấy.
+- **AUTHN-03**: sửa ký tự **giữa** chữ ký JWT (ký tự cuối chỉ mang bit đệm, đổi nó có thể không đổi byte nào → FAIL ngẫu nhiên).
+- **AUTHZ-14**: kiểm tra lệnh thu hồi link thành công; nếu không → ERROR (lỗi harness) thay vì báo lỗ hổng.
+- **AUTHZ-03/04/07/10/11**: mỗi check dùng sơ đồ riêng nên một lỗ hổng không làm hỏng các check sau.
+- **Timeout = FAIL "treo"** (SEC5), không còn rơi vào ERROR và bị loại khỏi điểm.
+- **Q1**: lỗi compile (0 test, `mvn` thoát ≠ 0) trước đây hiện "xanh"; nay là ✗ G1.
+- **Q2**: nhận diện ArchUnit bằng import `com.tngtech.archunit` (cách cũ `'rch' in name` khớp cả `SearchServiceTest`).
+- **S4**: postgres được **gỡ ghim** sau mỗi lần đo (trước đây bị ghim 1 core cho mọi lần đo sau); postgres và Locust giữ cố định core khi đổi k.
+- **Đối chiếu mã nguồn**: PUT bắt buộc `diagramType` và tự đặt `isPublic=false` nếu thiếu — kịch bản `readheavy` cũ gỡ công khai sơ đồ khi sửa, làm `get_public` lỗi. Tìm kiếm dùng `title`, token nằm ở `shareToken`.
+
+**Đợt sửa thứ hai (sau khi chạy thật)**
+- **S3 "mất cập nhật"**: công thức cũ dùng \|gap\|, nên khi server commit *nhiều hơn* số PUT client kịp đếm (request đang bay lúc dừng) cũng bị báo là mất. Nay mất = max(−gap, 0) + PUT cũ được chấp nhận; phần `gap > 0` báo riêng là "commit client chưa kịp đếm". Kết quả INT-04 (12 PUT đồng thời) mới là bằng chứng mạnh nhất cho khóa lạc quan.
+- **Báo cáo** viết lại bằng tiếng Việt, kết luận trước, có mục tiêu cho từng dòng, gom các ô ⛔ thành một khung giải thích nguyên nhân.
+- **`locust_processes` mặc định 2** + Bước 7 tự ghi cấu hình: Locust 1 process bão hòa từ ~50 người dùng trên máy 4 vCPU nên mọi mức ≥ 50 trước đây đều bị ⛔.
+- **Bước 13**: chọn commit trên `main` bằng `versions` + đo trọn gói bằng `pipeline`; mỗi commit giữ hợp đồng API riêng.
+
+**Thước đo chưa khớp định nghĩa**
+- Cổng **G1/G2/G3** được áp dụng thật (trước đây chỉ tính `fail_pct` rồi bỏ đó).
+- Đăng nhập chạy **ngoài** Locust ⇒ P2–P4, R3 cũng "loại dòng login" như P1. Thêm kiểm tra trường JSON cho mọi bước (P5).
+- R1 lấy số request đúng trong cửa sổ đo CPU (từ `stats_history`); R2 tách SQL nghiệp vụ và `BEGIN/COMMIT/SET`.
+- Scorecard xếp theo **mã thước đo**; tách SEC3/SEC4/SEC5/SEC7; actuator thuộc SEC1; FUNC là đối chứng (không tính điểm); thêm I1, Q1, Q2, Q3, R8, SEC6, SEC8 (kèm danh sách FAIL).
+- B01 báo **số lần sai trước khi bị chặn** (cũ đếm cả lần bị chặn). Smoke test seed 2 tài khoản trước khi chạy `core` (cũ chạy trên DB trống nên luôn lỗi đăng nhập).
+
+#%% md
+## 1. Cấu hình
+
+#%% code
+import os, sys, json, subprocess, shutil, time, pathlib, re, glob, importlib
+
+BASE = pathlib.Path('/kaggle/working/bench')
+os.environ['BENCH_BASE'] = str(BASE)                 # harness đọc biến này
+for d in ['harness', 'work/jars', 'results', 'logs']:
+    (BASE / d).mkdir(parents=True, exist_ok=True)
+
+QUICK = False        # True = chạy thử pipeline nhanh (30 s/mức, 1 lần lặp). Số liệu KHÔNG dùng để so sánh.
+ACTIVE = 'baseline'  # nhãn đang làm việc
+
+CFG = {
+    'repo_url': 'https://github.com/Phamminh161005/DiagramIO.git',
+    'versions': {'baseline': 'ca41f27'},             # nhãn -> commit. Thêm commit khác bằng Bước 13 (versions.add_version)
+    'baseline_label': 'baseline',                    # nhãn dùng làm MỐC so sánh
+    'app': {
+        'port': 8080,
+        'health_path': '/api/v1/health',
+        'java_opts': ['-Xms1g', '-Xmx2g'],          # cố định cho mọi phiên bản (một phần của thang đo)
+        'env': {                                     # ghi đè application.yml (Postgres dùng auth 'trust')
+            'SPRING_DATASOURCE_URL': 'jdbc:postgresql://localhost:5432/diagramio',
+            'SPRING_DATASOURCE_USERNAME': 'postgres',
+            'SPRING_DATASOURCE_PASSWORD': 'postgres',
+            'JWT_SECRET': 'bench-secret-' + 'x' * 48,
+        },
+    },
+    'pg': {'host': 'localhost', 'port': 5432, 'user': 'postgres', 'db': 'diagramio', 'settings': {}},
+    'seed': {'users': 100, 'tiny_per_user': 5, 'large_per_user': 100},
+    'load': {
+        'levels': [10, 50, 100],      # P2
+        'unloaded_users': 1,          # P3
+        'spawn_rate': 20,
+        'warmup_s': 45,
+        'duration_s': 180,
+        'repeats': 3,
+        'wait': [0.01, 0.04],         # giây giữa 2 request của 1 user
+        'locust_processes': 2,        # máy 4 vCPU: 1 process Locust bão hòa từ ~50 user; Bước 7 kiểm tra và tự chỉnh
+    },
+    'scal': {'sweep_levels': [150, 200], 'hot_levels': [10, 50], 'pin_cores': [1, 2], 'pin_users': 100, 'repeats': 2,
+             'soak_users': 50, 'soak_s': 900},
+}
+if QUICK:
+    CFG['load'].update(warmup_s=10, duration_s=30, repeats=1)
+    CFG['scal'].update(repeats=1, soak_s=120)
+CFG['active'] = ACTIVE
+_old = BASE / 'config.json'
+if _old.exists():       # giữ các commit đã đăng ký ở Bước 13 khi chạy lại Bước 1
+    CFG['versions'] = {**json.loads(_old.read_text()).get('versions', {}), **CFG['versions']}
+(BASE / 'config.json').write_text(json.dumps(CFG, indent=1))
+PG = CFG['pg']
+sys.path.insert(0, str(BASE / 'harness'))
+
+
+def sh(cmd, check=True, timeout=None, quiet=False, tail=3000):
+    r = subprocess.run(cmd, shell=True, text=True, capture_output=True, timeout=timeout, executable='/bin/bash')
+    out = (r.stdout + r.stderr).strip()
+    if out and not quiet:
+        print(out[-tail:])
+    if check and r.returncode != 0:
+        raise RuntimeError(f'LỖI ({r.returncode}): {cmd}\n{out[-2000:]}')
+    return out
+
+
+def psql(sql, db='postgres', check=True):
+    r = subprocess.run(['psql', '-h', PG['host'], '-p', str(PG['port']), '-U', PG['user'], '-d', db,
+                        '-v', 'ON_ERROR_STOP=1', '-qAtc', sql], capture_output=True, text=True)
+    if check and r.returncode:
+        raise RuntimeError(f'psql lỗi: {sql}\n{r.stderr}')
+    return r.stdout.strip()
+
+
+print('ACTIVE =', ACTIVE, '| versions =', CFG['versions'], '| QUICK =', QUICK)
+est = (CFG['load']['warmup_s'] + CFG['load']['duration_s'] + 60) / 60
+print(f"~{est:.1f} phút / lần đo; Bước 8.1 = {(len(CFG['load']['levels']) + 1) * CFG['load']['repeats']} lần đo.")
+
+#%% md
+## 2. Môi trường
+### 2.1 Phần cứng
+
+#%% code
+hw = sh("nproc; free -g | sed -n '1,2p'; lscpu | grep -E 'Model name|^CPU\\(s\\)'; cat /etc/os-release | head -2", quiet=True)
+print(hw)
+(BASE / 'results' / 'hardware.txt').write_text(hw)
+
+#%% md
+### 2.2 Cài đặt
+
+#%% code
+sh("apt-get update -qq", check=False, quiet=True)
+sh("DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openjdk-21-jdk-headless postgresql postgresql-contrib nginx util-linux git curl",
+   check=False, timeout=1200, tail=800)
+sh("service nginx stop", check=False, quiet=True)
+sh("pip install -q locust psutil requests pandas matplotlib", timeout=900, tail=800)
+if '"21' not in sh("java -version 2>&1 | head -1", check=False, quiet=True):      # apt không có JDK 21 -> Temurin
+    sh("mkdir -p /opt/jdk21 && curl -sL 'https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse' -o /tmp/jdk21.tgz"
+       " && tar -xzf /tmp/jdk21.tgz -C /opt/jdk21 --strip-components=1", timeout=600)
+    os.environ['JAVA_HOME'] = '/opt/jdk21'
+    os.environ['PATH'] = '/opt/jdk21/bin:' + os.environ['PATH']
+
+#%% md
+### 2.3 Kiểm tra phiên bản
+
+#%% code
+jv = sh("java -version 2>&1 | head -1", quiet=True)
+pv = sh("psql --version", quiet=True)
+print(jv); print(pv); print(sh("locust --version", quiet=True))
+assert '"21' in jv, 'Cần JDK 21 (xem 2.2).'
+m = re.search(r'\) (\d+)', pv)
+if not m or m.group(1) != '16':
+    print('⚠ README dùng PostgreSQL 16; bản hiện tại khác. Ghi chú khi so sánh với số đo ở máy khác.')
+
+#%% md
+### 2.4 PostgreSQL: auth `trust` + `pg_stat_statements` (R2)
+
+#%% code
+sh("service postgresql start || pg_ctlcluster $(ls /etc/postgresql | tail -1) main start", check=False)
+time.sleep(4)
+ver = sorted(os.listdir('/etc/postgresql'))[-1]
+hba = f'/etc/postgresql/{ver}/main/pg_hba.conf'
+txt = open(hba).read()
+new = re.sub(r'(?m)^(local|host|hostssl|hostnossl)\b(.*?)\s+(peer|md5|scram-sha-256|password)\s*$', r'\1\2 trust', txt)
+if new != txt:
+    open(hba, 'w').write(new)
+    sh("service postgresql reload", check=False)
+    time.sleep(2)
+for k, v in {'shared_preload_libraries': 'pg_stat_statements', **PG.get('settings', {})}.items():
+    psql(f"ALTER SYSTEM SET {k} = '{v}'")
+sh("service postgresql restart", check=False)
+time.sleep(5)
+print('PostgreSQL', ver, '|', psql('select version()'))
+print({k: psql(f'show {k}') for k in ['shared_preload_libraries', 'shared_buffers', 'max_connections', 'synchronous_commit']})
+assert 'pg_stat_statements' in psql('show shared_preload_libraries')
+# Không tạo extension trong DB của app ở đây (Flyway cần schema trống). runner tự tạo sau khi app khởi động.
+
+#%% md
+## 3. Harness
+Mỗi cell ghi một file vào `/kaggle/working/bench/harness/`. Sửa được trực tiếp tại đây (nhưng nhớ chạy lại 3.14).
+
+| File | Vai trò | Thước đo |
+|---|---|---|
+| `api.py` | hợp đồng API, dựng payload, HTTP + JWT + kiểm tra phản hồi Locust **dùng chung** | — |
+| `contract.py` | kiểm tra hợp đồng trên app đang chạy, ghi `contract.json` | — |
+| `cases.py` | 35 case theo API (thường / đặc biệt / biên / chuỗi) | chẩn đoán |
+| `locustfile.py` | `CoreUser`, `ReadUser`, `HotUser`, `CaseUser` | P, R, S1–S3 |
+| `seed.py` | seed qua API (xác định) | — |
+| `checks.py` | 46 check hộp đen | SEC1, SEC2, SEC3, SEC5, SEC7, I1, G3 |
+| `abuse.py` | 23 test lạm dụng | SEC3, SEC4, SEC5, SEC7 |
+| `runner.py` | một lần đo: reset DB → app → warm-up → đo → thu thập | — |
+| `aggregate.py` | thước đo, cổng G1–G3, scorecard, so sánh, báo cáo | tất cả |
+| `report.py` | **báo cáo tiếng Việt** (HTML + Markdown), ngưỡng mục tiêu, so sánh phiên bản | — |
+| `versions.py` | liệt kê commit trên `main`, đăng ký nhãn → commit | — |
+| `pipeline.py` | đo trọn gói một nhãn: build → test → hợp đồng → seed → hiệu năng → mở rộng → bảo mật | — |
+| `selftest.py` | tự kiểm tra công thức, cổng, báo cáo, chọn commit bằng dữ liệu giả lập | — |
+
+#%% md
+### 3.1 `api.py` — hợp đồng API + tiện ích dùng chung
+
+#%% writefile api.py
+#%% md
+### 3.2 `contract.py` — kiểm tra hợp đồng API
+
+#%% writefile contract.py
+#%% md
+### 3.3 `cases.py` — danh mục case theo API
+
+#%% writefile cases.py
+#%% md
+### 3.4 `locustfile.py` — kịch bản tải
+
+#%% writefile locustfile.py
+#%% md
+### 3.5 `seed.py` — seed dữ liệu qua API
+
+#%% writefile seed.py
+#%% md
+### 3.6 `checks.py` — 46 check bảo mật + toàn vẹn
+
+#%% writefile checks.py
+#%% md
+### 3.7 `abuse.py` — 23 test lạm dụng
+
+#%% writefile abuse.py
+#%% md
+### 3.8 `runner.py` — một lần đo
+
+#%% writefile runner.py
+#%% md
+### 3.9 `aggregate.py` — thước đo, cổng, scorecard
+
+#%% writefile aggregate.py
+#%% md
+### 3.10 `report.py` — báo cáo tiếng Việt
+
+#%% writefile report.py
+#%% md
+### 3.11 `versions.py` — chọn commit trên main
+
+#%% writefile versions.py
+#%% md
+### 3.12 `pipeline.py` — đo trọn gói một commit
+
+#%% writefile pipeline.py
+#%% md
+### 3.13 `selftest.py` — tự kiểm tra harness
+
+#%% writefile selftest.py
+#%% md
+### 3.14 Biên dịch + tự kiểm tra + hàm tiện ích
+`selftest.py` dựng dữ liệu giả (CSV Locust, `res.csv`, log GC, kết quả check) với đáp án biết trước và kiểm tra: R1/R2/R5/R6, mất cập nhật S3, cổng G1/G2/G3, scorecard, so sánh. **Phải in `SELFTEST OK`** trước khi đo thật.
+
+#%% code
+sh(f"cd {BASE/'harness'} && python -m py_compile api.py contract.py cases.py locustfile.py seed.py checks.py abuse.py runner.py aggregate.py report.py versions.py pipeline.py selftest.py")
+sh(f"cd {BASE/'harness'} && python selftest.py", tail=4000)
+
+
+def R():
+    """(Re)load runner để nhận config mới."""
+    import runner
+    return importlib.reload(runner)
+
+
+def A():
+    import aggregate
+    return importlib.reload(aggregate)
+
+
+def bench(scenario, users, run, tag='', seed='small', force=False, **kw):
+    """Một lần đo cho ACTIVE; bỏ qua nếu đã có kết quả (chạy tiếp được sau khi bị ngắt)."""
+    rn = R()
+    d = rn.run_dir(ACTIVE, scenario, users, run, tag, seed)
+    if not force and (d / 'meta.json').exists():
+        print('✓ đã có, bỏ qua:', d.relative_to(BASE / 'results'))
+        return d
+    return rn.bench_one(ACTIVE, scenario, users, run, tag=tag, seed=seed, **kw)
+
+#%% md
+## 4. Build & cổng chất lượng (Q1, Q2, Q3, R8 → cổng G1)
+### 4.1 Lấy mã nguồn phiên bản `ACTIVE`
+
+#%% code
+src = BASE / 'work' / '_repo'
+if not src.exists():
+    sh(f"git clone -q {CFG['repo_url']} {src}", timeout=600)
+else:
+    sh(f"git -C {src} fetch -q --all", check=False)
+wt = BASE / 'work' / ACTIVE
+if wt.exists():
+    sh(f"git -C {src} worktree remove --force {wt}", check=False, quiet=True)
+    shutil.rmtree(wt, ignore_errors=True)
+sh(f"git -C {src} worktree add -f --detach {wt} {CFG['versions'][ACTIVE]}")
+print(ACTIVE, '->', sh(f"git -C {wt} log -1 --format='%h %ad %s' --date=short", quiet=True))
+
+#%% md
+### 4.2 Cấu hình app (đối chiếu tên biến với `CFG['app']['env']`)
+
+#%% code
+for f in sorted(glob.glob(str(BASE / 'work' / ACTIVE / 'src/main/resources/application*.y*ml'))):
+    print('=====', f)
+    print(open(f).read()[:2500])
+
+#%% md
+### 4.3 Build (R8, Q3)
+Build hai lần: lần **lạnh** gồm cả tải dependency (phụ thuộc mạng, chỉ mô tả), lần **ấm** là số Q3 dùng để so sánh giữa phiên bản.
+
+#%% code
+wt = BASE / 'work' / ACTIVE
+sh(f"chmod +x {wt}/mvnw")
+times = []
+for _ in range(2):
+    t0 = time.time()
+    sh(f"cd {wt} && ./mvnw -q -B clean package -DskipTests", timeout=2400, tail=2500)
+    times.append(round(time.time() - t0, 1))
+jars = [j for j in glob.glob(str(wt / 'target/*.jar')) if not j.endswith(('-plain.jar', '.original'))]
+assert jars, 'Không thấy jar trong target/'
+shutil.copy(jars[0], BASE / 'work' / 'jars' / f'{ACTIVE}.jar')
+info = {'label': ACTIVE, 'ref': CFG['versions'][ACTIVE], 'commit': sh(f"git -C {wt} rev-parse --short HEAD", quiet=True),
+        'build_s_cold': times[0], 'build_s_warm': times[1], 'jar_mb': round(os.path.getsize(jars[0]) / 1e6, 1)}
+(BASE / 'results' / ACTIVE).mkdir(parents=True, exist_ok=True)
+(BASE / 'results' / ACTIVE / 'build.json').write_text(json.dumps(info))
+print(info)
+
+#%% md
+### 4.4 Test đơn vị / MockMvc / ArchUnit (Q1, Q2) → cổng G1
+Các test dùng Testcontainers (`@Testcontainers(disabledWithoutDocker = true)`) sẽ bị **skip** khi máy không có Docker (Kaggle). Chúng được báo là `skipped`, không phải lỗi.
+
+#%% code
+import xml.etree.ElementTree as ET
+wt = BASE / 'work' / ACTIVE
+docker = subprocess.run("docker info", shell=True, capture_output=True).returncode == 0
+shutil.rmtree(wt / 'target' / 'surefire-reports', ignore_errors=True)
+t0 = time.time()
+r = subprocess.run(f"cd {wt} && ./mvnw -B test", shell=True, capture_output=True, text=True, timeout=3600)
+print((r.stdout + r.stderr)[-1500:])
+tot, suites = {'tests': 0, 'failures': 0, 'errors': 0, 'skipped': 0}, {}
+for f in glob.glob(str(wt / 'target/surefire-reports/TEST-*.xml')):
+    root = ET.parse(f).getroot()
+    c = {k: int(root.get(k, 0)) for k in tot}
+    suites[root.get('name')] = c
+    for k in tot:
+        tot[k] += c[k]
+# Q2: lớp test ArchUnit = file test import com.tngtech.archunit
+test_root = wt / 'src' / 'test' / 'java'
+arch_fq = [str(p.relative_to(test_root).with_suffix('')).replace('/', '.')
+           for p in test_root.rglob('*.java') if 'com.tngtech.archunit' in p.read_text(errors='ignore')]
+arch_ok = bool(arch_fq) and all(fq in suites and suites[fq]['tests'] > 0 and suites[fq]['failures'] + suites[fq]['errors'] == 0
+                                 for fq in arch_fq)
+tests = {'returncode': r.returncode, **tot, 'seconds': round(time.time() - t0, 1), 'docker': docker,
+         'skipped_note': '' if docker or not tot['skipped'] else 'không có Docker: test Testcontainers bị skip',
+         'archunit': {'classes': [x.split('.')[-1] for x in arch_fq],
+                      'tests': sum(suites.get(fq, {}).get('tests', 0) for fq in arch_fq), 'ok': arch_ok}}
+(BASE / 'results' / ACTIVE / 'tests.json').write_text(json.dumps(tests))
+print('KẾT QUẢ TEST:', tests)
+g1, why = A().gate_g1(ACTIVE)
+print('CỔNG G1:', '✓ đạt' if g1 else f'✗ KHÔNG ĐẠT — {why}. Không so sánh phiên bản này cho tới khi sửa.')
+
+#%% md
+## 5. Smoke test + kiểm tra hợp đồng API
+Khởi động app trên DB **trống**, in schema request từ OpenAPI, chạy `contract.py`, seed 2 tài khoản rồi chạy thử `core` 10 giây.
+
+**Điều kiện qua bước 5:** `contract.py` in `Da ghi .../contract.json` **và** bảng smoke có **0 failures** ở mọi dòng. Nếu có failure, đọc lỗi và sửa `api.py` (hoặc `contract.json`).
+
+#%% code
+rn = R()
+host = f"http://localhost:{CFG['app']['port']}"
+smoke = BASE / 'logs' / f'smoke_{ACTIVE}'
+smoke.mkdir(parents=True, exist_ok=True)
+rn.stop_all()
+rn.reset_db(ACTIVE, 'empty')
+app, _ = rn.start_app(ACTIVE, str(smoke), CFG['app']['port'])
+try:
+    print(f"app lên sau {rn.wait_health(CFG['app']['port'], app):.1f}s")
+    import requests
+    try:                                                    # schema request theo OpenAPI (springdoc)
+        spec = requests.get(host + '/v3/api-docs', timeout=10).json()
+        schemas = spec.get('components', {}).get('schemas', {})
+        for path, ops in spec['paths'].items():
+            for method, op in ops.items():
+                rb = op.get('requestBody', {}).get('content', {}).get('application/json', {}).get('schema', {})
+                name = rb.get('$ref', '').split('/')[-1]
+                if name:
+                    print(f"{method.upper():6} {path:55} body={name}: {list(schemas.get(name, {}).get('properties', {}))}")
+    except Exception as e:
+        print('(không đọc được /v3/api-docs:', e, ')')
+    print('\n----- contract.py -----')
+    sh(f"cd {BASE/'harness'} && python contract.py --host {host}", tail=4000)
+    print('\n----- smoke core (2 tài khoản seed, 1 user, 10 s) -----')
+    h = BASE / 'harness'
+    sh(f"cd {h} && python seed.py small --host {host} --users 2 --out {smoke/'m.json'}")
+    print(sh(f"cd {h} && BENCH_SEEDED_USERS=2 locust -f locustfile.py CoreUser --headless --host {host} -u 1 -r 1 -t 10s "
+             f"--only-summary 2>&1 | tail -25", check=False, quiet=True))
+finally:
+    rn.stop(app)
+(BASE / 'results' / ACTIVE).mkdir(parents=True, exist_ok=True)
+shutil.copy(BASE / 'harness' / 'contract.json', BASE / 'results' / ACTIVE / 'contract.json')   # mỗi phiên bản giữ hợp đồng API riêng
+print(open(BASE / 'harness' / 'contract.json').read())
+
+#%% md
+## 6. Seed dữ liệu → template DB
+Seed **qua API** (không phụ thuộc schema), rồi chụp thành template để mỗi lần đo bắt đầu từ cùng một trạng thái.
+
+| Seed | Nội dung | Dùng cho |
+|---|---|---|
+| `small` | 100 tài khoản, chưa có sơ đồ | `core`, `hot`, bảo mật |
+| `tiny` | + 5 sơ đồ / user (≈ 500) | `readheavy` S2 (dữ liệu nhỏ) |
+| `large` | + 100 sơ đồ / user (≈ 10 000), 30 % công khai, 40 % có phiên bản, 5 % có link | `readheavy` S2 (dữ liệu lớn) |
+
+#%% code
+def build_seed(kind, per_user=0):
+    rn = R()
+    out = BASE / 'logs' / f'seed_{ACTIVE}_{kind}'
+    out.mkdir(parents=True, exist_ok=True)
+    port = CFG['app']['port']
+    host = f'http://localhost:{port}'
+    rn.stop_all()
+    rn.reset_db(ACTIVE, 'empty')
+    app, _ = rn.start_app(ACTIVE, str(out), port)
+    man = BASE / 'results' / ACTIVE / f'seed_manifest_{kind}.json'
+    man.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        rn.wait_health(port, app)
+        mode = 'small' if kind == 'small' else 'large'
+        sh(f"cd {BASE/'harness'} && python seed.py {mode} --host {host} --out {man} "
+           f"--users {CFG['seed']['users']} --per-user {per_user}", timeout=7200)
+    finally:
+        rn.stop(app)
+    time.sleep(2)
+    name = rn.make_template(ACTIVE, kind)
+    size_mb = int(psql(f"select pg_database_size('{name}')")) / 1e6
+    print(f"→ template {name}: {size_mb:.0f} MB; manifest: {man.name}")
+
+
+build_seed('small')
+build_seed('tiny', CFG['seed']['tiny_per_user'])
+build_seed('large', CFG['seed']['large_per_user'])      # vài phút
+print(psql("select datname, pg_size_pretty(pg_database_size(datname)) from pg_database where datname like 'seed_%' order by 1"))
+
+#%% md
+## 7. Kiểm tra máy đo: Locust có phải nút thắt không?
+`core` @100 user với 1 / 2 / 3 process Locust (60 s). Nếu RPS **tăng > 10 %** khi thêm process thì trần RPS do **máy đo** gây ra: hàm sẽ **tự ghi** số process tốt nhất vào `config.json`.
+**Sau đó phải đo lại** các mức tải đã có (số cũ bị đánh dấu ⛔ vì Locust quá tải): xóa `results/<nhãn>/core*` hoặc gọi `bench(..., force=True)`.
+(Cổng G2 cũng tự đánh dấu mọi lần đo có Locust ≥ 85 % CPU/process, nên báo cáo không bao giờ đưa ra số sai.)
+
+#%% code
+import pipeline
+n_proc = pipeline.calibrate_locust(ACTIVE)
+CFG['load']['locust_processes'] = json.loads((BASE / 'config.json').read_text())['load']['locust_processes']
+print('locust_processes =', CFG['load']['locust_processes'])
+
+#%% md
+## 8. Hiệu năng & tài nguyên — kịch bản `core` (P1–P5, R1–R7)
+### 8.0 Công cụ chạy (dùng cho Bước 8, 9, 10)
+`run_case(id)` in rõ API được **đo** và API chỉ dùng để **chuẩn bị**, chạy các mức tải, rồi in bảng kết quả kèm cột **G2**.
+
+#%% code
+import pandas as pd
+from IPython.display import display
+
+CASE_LEVELS = None     # None = mức tải riêng của từng case (mặc định 1 và 20 user); hoặc ví dụ (20,)
+CASE_REPEATS = 1       # đặt 3 khi cần kết luận chặt
+CASE_DURATION = 45
+CASE_WARMUP = 10
+if QUICK:
+    CASE_DURATION, CASE_WARMUP = 15, 5
+SHOW_COLS = ['users', 'requests', 'rps', 'p50', 'p95', 'p99', 'fail_pct', 'cpu_ms_per_req', 'sql_per_req', 'sql_stmt_per_req',
+             'avg_bytes', 'app_rss_max', 'gc_pause_ms', 'conflict_rate', 'ok_per_s', 'lost_updates', 'g2_ok', 'g2_why']
+
+
+def _cases():
+    return importlib.reload(importlib.import_module('cases'))
+
+
+def show_catalogue():
+    rows = _cases().catalogue()
+    print(f'{len(rows)} case')
+    for cid, kind, title, apis, seed in rows:
+        print(f'{cid:<4} {kind:<15} seed={seed:<6} {title}\n       API: {apis}')
+
+
+def run_case(cid, levels=None, repeats=None):
+    cs, ag = _cases(), A()
+    c = cs.CASES[cid]
+    cs.describe(cid)
+    scen = c['scenario'] or f'case_{cid}'
+    if scen == 'core':
+        lv, rp, kw = [CFG['load']['unloaded_users']] + CFG['load']['levels'], CFG['load']['repeats'], {}
+    elif scen == 'hot':
+        lv, rp, kw = CFG['scal']['hot_levels'], CFG['scal']['repeats'], {}
+    else:
+        lv, rp = CASE_LEVELS or c['levels'], repeats or CASE_REPEATS
+        kw = dict(seed=c['seed'], duration=CASE_DURATION, warmup=CASE_WARMUP)
+    lv = levels or lv
+    rp = repeats or rp
+    dirs = {}
+    for users in lv:
+        for r in range(1, rp + 1):
+            d = bench(scen, users, r, **kw)
+            dirs.setdefault(users, []).append(d)
+    rows = []
+    for users, ds in dirs.items():
+        for d in ds:
+            try:
+                m = ag.run_metrics(d)
+                rows.append({'run': m['run'], **{k: m.get(k) for k in SHOW_COLS}})
+            except Exception as e:
+                print(f'⚠ không đọc được {d}: {type(e).__name__}: {e}')
+                lg = d / 'locust_locust.log'
+                print(lg.read_text()[-1500:] if lg.exists() else '(không có log)')
+    if not rows:
+        return
+    df = pd.DataFrame(rows)
+    print('--- Kết quả từng lần đo (g2_ok = False: không được đọc/so sánh) ---')
+    display(df[[c for c in ['users', 'run'] + SHOW_COLS[1:] if c in df and df[c].notna().any()]].round(2))
+    hi = max(dirs)
+    print(f'--- Từng API ở mức {hi} user (lần 1) ---')
+    display(ag.api_rows(dirs[hi][0]))
+    f = ag.failure_rows(dirs[hi][0])
+    if len(f):
+        print('⚠ Phản hồi KHÔNG như kỳ vọng:')
+        display(f.head(8))
+    if scen == 'hot' and (df.get('lost_updates', pd.Series([0])).fillna(0) != 0).any():
+        print('✗ CÓ CẬP NHẬT BỊ MẤT (S3 ≠ 0): vi phạm bất biến khóa lạc quan.')
+
+
+show_catalogue()
+
+#%% md
+### 8.1 `core` — chuỗi 5 bước, 1 / 10 / 50 / 100 user × `repeats` (P1–P5, R1–R6, phần đầu S1)
+
+#%% code
+run_case('C00')
+
+#%% md
+### 8.2 Trung vị theo mức tải
+
+#%% code
+ag = A()
+a = ag.aggregate(ag.load_runs())
+c = a[(a.label == ACTIVE) & (a.scenario == 'core') & (a.tag == '') & (a.seed == 'small') & (a.instances == 1) & (a.cpus_key == 'free')]
+cols = ['users', 'n_runs', 'g2_ok', 'g2_why', 'rps', 'spread_rps', 'p50', 'p95', 'p99', 'fail_pct', 'cpu_ms_per_req', 'sql_per_req',
+        'sql_stmt_per_req', 'avg_bytes', 'app_rss_max', 'gc_pause_ms', 'db_growth_kb_per_req', 'lc_cpu_mean']
+display(c.sort_values('users')[[x for x in cols if x in c]].round(2))
+
+#%% md
+### 8.3 (tùy chọn) R7 — đo dài để tìm rò rỉ bộ nhớ
+R7 chỉ có nghĩa khi cửa sổ đo ≥ 10 phút. Mặc định tắt (`CFG['scal']['soak_s']` = 15 phút).
+
+#%% code
+RUN_SOAK = False
+if RUN_SOAK:
+    bench('core', CFG['scal']['soak_users'], 1, tag='soak', duration=CFG['scal']['soak_s'])
+
+#%% md
+## 9. Khả năng mở rộng (S1–S5)
+### 9.1 S1 — đường cong tải: đẩy `core` lên 150, 200 user
+
+#%% code
+S = CFG['scal']
+for users in S['sweep_levels']:
+    for r in range(1, S['repeats'] + 1):
+        bench('core', users, r)
+
+#%% md
+### 9.2 S2 — theo khối lượng dữ liệu: `readheavy` @50 trên seed `tiny` và `large`
+
+#%% code
+for seed in ('tiny', 'large'):
+    for r in range(1, S['repeats'] + 1):
+        bench('readheavy', 50, r, seed=seed)
+
+#%% md
+### 9.3 S3 — tranh chấp: `hot` (= case E10)
+Nhiều user cùng sửa một sơ đồ qua link EDIT. **Bất biến: cập nhật bị mất = 0**, gồm hai phần: \|(version sau − trước) − số PUT 200\| và số PUT 200 mà version trả về ≠ version gửi + 1.
+
+#%% code
+run_case('E10')
+
+#%% md
+### 9.4 S4 — mở rộng dọc: app trong k core (`taskset`)
+Postgres ghim **cố định** core cuối, Locust core áp chót; chỉ app đổi số core ⇒ RPS(1) và RPS(k) đo trong cùng điều kiện. Cần ≥ k + 2 core; trên 4 vCPU chỉ k = 1, 2. Sau mỗi lần đo postgres được gỡ ghim.
+
+#%% code
+ncpu = os.cpu_count()
+
+
+def pin_profile(k):
+    if ncpu < k + 2:
+        return None
+    return {'app': ','.join(map(str, range(k))), 'pg': str(ncpu - 1), 'locust': str(ncpu - 2)}
+
+
+print('nproc =', ncpu, {k: pin_profile(k) for k in S['pin_cores']})
+for k in S['pin_cores']:
+    prof = pin_profile(k)
+    if prof is None:
+        print(f'⚠ bỏ k={k}: cần ≥ {k + 2} core')
+        continue
+    for r in range(1, S['repeats'] + 1):
+        bench('core', S['pin_users'], r, tag=f'app{k}', cpus=prof)
+
+#%% md
+### 9.5 (tùy chọn) S5 — mở rộng ngang: nginx + N bản app
+Chỉ có ý nghĩa nếu app không giữ state trong bộ nhớ và máy đủ lớn. Mặc định tắt.
+
+#%% code
+RUN_HORIZONTAL = False
+if RUN_HORIZONTAL:
+    for n in (1, 2):
+        for r in range(1, S['repeats'] + 1):
+            bench('core', 100, r, tag=f'x{n}', instances=n, proxy=True)     # x1 cũng đi qua nginx để công bằng
+
+#%% md
+### 9.6 Tổng hợp mở rộng
+
+#%% code
+ag = A()
+a = ag.aggregate(ag.load_runs())
+m = a[(a.label == ACTIVE) & ~a.tag.str.startswith('val')]
+cols = ['scenario', 'seed', 'tag', 'users', 'n_runs', 'g2_ok', 'g2_why', 'rps', 'p95', 'fail_pct', 'conflict_rate', 'ok_per_s',
+        'lost_updates', 'sql_per_req', 'cpu_ms_per_req']
+display(m[~m.scenario.str.startswith('case_')].sort_values(['scenario', 'seed', 'tag', 'users'])[[x for x in cols if x in m]].round(2))
+ag.plot_core(a)
+
+#%% md
+## 10. Đo theo từng API (chẩn đoán)
+Mỗi **case** đo **một API trong một điều kiện**. Đây là số liệu **giải thích** (vì sao P/R/S thay đổi), không phải thước đo chính. Cột `loi`/`G2` đếm phản hồi **lệch kỳ vọng của case** (với case biên, 409/404/400 là đúng).
+
+| So sánh | Cho biết |
+|---|---|
+| N03 → S01 → S02 → E06 | chi phí cập nhật theo kích thước data (≈ 3.6 KB → 27.7 KB → 74.8 KB → 1.9 MB) |
+| N08 · S04 · S05 | cùng `GET /diagrams/{id}` nhưng xác thực JWT / link VIEW / công khai |
+| N09 · S08 · E08 · E11 | danh sách: trang 0, trang cuối, `size=100`, tài khoản rỗng |
+| S06 → S07 | tìm kiếm có / không có kết quả |
+| N05 → S09 | khôi phục khi có 1 và 50 phiên bản |
+| N11 → S10 | lịch sử 5 và 100 phiên bản |
+| N01 → E05 | đăng nhập đúng / sai (BCrypt trên đường thất bại) |
+| N03 → E01 | cập nhật thành công / bị 409 |
+| E06 → E07 | nhận 1.9 MB / từ chối 2.1 MB |
+
+E10 (tranh chấp) đã chạy ở 9.3.
+
+#%% md
+### 10.1 Nhóm THƯỜNG — chi phí cơ bản của từng API
+
+#%% code
+# N01 · THUONG · Dang nhap
+run_case('N01')
+
+#%% code
+# N02 · THUONG · Tao so do
+run_case('N02')
+
+#%% code
+# N03 · THUONG · Cap nhat so do (20 node)
+run_case('N03')
+
+#%% code
+# N04 · THUONG · Luu phien ban
+run_case('N04')
+
+#%% code
+# N05 · THUONG · Khoi phuc phien ban
+run_case('N05')
+
+#%% code
+# N06 · THUONG · Tao link chia se (VIEW)
+run_case('N06')
+
+#%% code
+# N07 · THUONG · Mo link chia se (khach)
+run_case('N07')
+
+#%% code
+# N08 · THUONG · Xem chi tiet so do cua minh
+run_case('N08')
+
+#%% code
+# N09 · THUONG · Danh sach so do cua toi
+run_case('N09')
+
+#%% code
+# N10 · THUONG · Danh sach so do cong khai
+run_case('N10')
+
+#%% code
+# N11 · THUONG · Lich su phien ban (5 ban)
+run_case('N11')
+
+#%% code
+# (tùy chọn) cả nhóm THƯỜNG
+for cid in ['N01', 'N02', 'N03', 'N04', 'N05', 'N06', 'N07', 'N08', 'N09', 'N10', 'N11']:
+    run_case(cid)
+
+#%% md
+### 10.2 Nhóm ĐẶC BIỆT — cùng API, điều kiện khác
+
+#%% code
+# S01 · DAC BIET · Cap nhat data TRUNG BINH (150 node)
+run_case('S01')
+
+#%% code
+# S02 · DAC BIET · Cap nhat data LON (400 node)
+run_case('S02')
+
+#%% code
+# S03 · DAC BIET · Sua qua link EDIT
+run_case('S03')
+
+#%% code
+# S04 · DAC BIET · Xem qua link VIEW
+run_case('S04')
+
+#%% code
+# S05 · DAC BIET · Xem so do CONG KHAI
+run_case('S05')
+
+#%% code
+# S06 · DAC BIET · Tim kiem co ket qua
+run_case('S06')
+
+#%% code
+# S07 · DAC BIET · Tim kiem khong ket qua
+run_case('S07')
+
+#%% code
+# S08 · DAC BIET · Trang cuoi tren seed large
+run_case('S08')
+
+#%% code
+# S09 · DAC BIET · Khoi phuc khi co 50 phien ban
+run_case('S09')
+
+#%% code
+# S10 · DAC BIET · Lich su 100 phien ban
+run_case('S10')
+
+#%% code
+# (tùy chọn) cả nhóm ĐẶC BIỆT
+for cid in ['S01', 'S02', 'S03', 'S04', 'S05', 'S06', 'S07', 'S08', 'S09', 'S10']:
+    run_case(cid)
+
+#%% md
+### 10.3 Nhóm BIÊN — đường lỗi và giới hạn
+
+#%% code
+# E01 · BIEN · PUT version cu -> 409
+run_case('E01')
+
+#%% code
+# E02 · BIEN · JWT sai -> 401
+run_case('E02')
+
+#%% code
+# E03 · BIEN · Link khong ton tai -> 404
+run_case('E03')
+
+#%% code
+# E04 · BIEN · So do khong ton tai -> 404
+run_case('E04')
+
+#%% code
+# E05 · BIEN · Dang nhap sai mat khau -> 401
+run_case('E05')
+
+#%% code
+# E06 · BIEN · PUT ~1.9 MB
+run_case('E06')
+
+#%% code
+# E07 · BIEN · PUT > 2 MB -> 4xx
+run_case('E07')
+
+#%% code
+# E08 · BIEN · size=100 tren seed large
+run_case('E08')
+
+#%% code
+# E09 · BIEN · size=101
+run_case('E09')
+
+#%% code
+# E11 · BIEN · Tai khoan rong
+run_case('E11')
+
+#%% code
+# E12 · BIEN · Title 255 ky tu
+run_case('E12')
+
+#%% code
+# E13 · BIEN · Title 256 ky tu -> 4xx
+run_case('E13')
+
+#%% code
+# (tùy chọn) cả nhóm BIÊN (E10 ở 9.3)
+for cid in ['E01', 'E02', 'E03', 'E04', 'E05', 'E06', 'E07', 'E08', 'E09', 'E11', 'E12', 'E13']:
+    run_case(cid)
+
+#%% md
+### 10.4 Tổng kết các case
+`p50` ở mức tải thấp nhất (thời gian phục vụ thuần); `rps/p95/p99/loi/CPU/SQL/bytes` ở mức cao nhất.
+
+#%% code
+ag = A()
+cs_ = ag.cases_summary(ag.aggregate(ag.load_runs()))
+display(cs_[cs_.label == ACTIVE].drop(columns=['label']) if len(cs_) else 'chưa có case nào chạy')
+
+#%% md
+## 11. Bảo mật & toàn vẹn (SEC1–SEC8, I1)
+### 11.1 46 check hộp đen (SEC1, SEC2, SEC3, SEC5, SEC7, I1) + cổng G3
+Chạy trên app mới, DB seed `small`. Chỉ tạo tài khoản/sơ đồ tạm trên chính app của bạn.
+
+#%% code
+rn = R()
+host = f"http://localhost:{CFG['app']['port']}"
+SEC_DIR = BASE / 'results' / ACTIVE / 'security'
+SEC_DIR.mkdir(parents=True, exist_ok=True)
+lg = BASE / 'logs' / f'sec_{ACTIVE}'
+lg.mkdir(parents=True, exist_ok=True)
+rn.stop_all()
+rn.reset_db(ACTIVE, 'small')
+app, _ = rn.start_app(ACTIVE, str(lg), CFG['app']['port'])
+try:
+    rn.wait_health(CFG['app']['port'], app)
+    sh(f"cd {BASE/'harness'} && python checks.py --host {host} --out {SEC_DIR/'checks_standalone.json'}", check=False, tail=8000)
+finally:
+    rn.stop(app)
+j = json.load(open(SEC_DIR / 'checks_standalone.json'))
+s = j['summary']
+df = pd.DataFrame(j['results'])
+print('CỔNG G3:', '✓ đạt' if s['gate_G3']['ok'] else f"✗ KHÔNG ĐẠT — {s['gate_G3']['reasons']} (sửa harness/hợp đồng trước khi tin SEC1/SEC2/I1)")
+print('Theo thước đo:', s['by_metric'])
+display(df[df.status != 'PASS'][['id', 'metric', 'crit', 'status', 'desc', 'detail']])
+
+#%% md
+### 11.2 SEC6 — nhóm bắt buộc chạy lại ngay sau khi chịu tải (`core` @50, 60 s)
+
+#%% code
+d = bench('core', 50, 1, tag='sec', duration=60, warmup=20, security_after=True)
+jp = json.load(open(d / 'checks_post.json'))
+sp = jp['summary']
+print('Sau tải:', {k: sp[k] for k in ('PASS', 'FAIL', 'SKIP', 'ERROR', 'critical_pass', 'critical_total')}, '| G3:', sp['gate_G3'])
+newf = {f['id'] for f in sp['failed']} - {f['id'] for f in s['failed']}
+print('FAIL mới xuất hiện sau tải:', sorted(newf) or 'không có')
+
+#%% md
+### 11.3 Kiểm thử lạm dụng (SEC3 B · SEC4 T · SEC5 D · SEC7 H)
+Mỗi test là một cell; trước khi chạy in **cuộc tấn công mô phỏng**, **API bị tác động**, **tiêu chí đạt**. Kết quả `PASS` / `FAIL` / `INFO` (ghi nhận, không tính điểm) / `SKIP`.
+- **Mỗi test chạy trên app khởi động lại + DB reset** (bộ đếm rate limit nằm trong bộ nhớ app). ~30 s/test.
+- Ngưỡng chỉnh bằng biến môi trường: `ABUSE_BF_ALLOWED` (20 lần sai), `ABUSE_BF_MAX` (60), `ABUSE_BURST` (300), `ABUSE_RECOVER_S` (65 s).
+- Baseline có thể FAIL nhiều test nhóm B (README ghi chưa có rate limit): đó là chỗ pha 2 cải thiện.
+
+#%% code
+ICON = {'PASS': '✅ PASS', 'FAIL': '❌ FAIL', 'INFO': 'ℹ️ INFO', 'SKIP': '⏭ SKIP', 'ERROR': '⚠️ ERROR'}
+
+
+def _abuse():
+    return importlib.reload(importlib.import_module('abuse'))
+
+
+def run_sec(tid):
+    ab = _abuse()
+    ab.describe(tid)
+    rn = R()
+    port = CFG['app']['port']
+    out = SEC_DIR / f'abuse_{tid}.json'
+    lg = BASE / 'logs' / f'sec_{ACTIVE}_{tid}'
+    lg.mkdir(parents=True, exist_ok=True)
+    rn.stop_all()
+    rn.reset_db(ACTIVE, 'small')
+    app, _ = rn.start_app(ACTIVE, str(lg), port)
+    try:
+        rn.wait_health(port, app)
+        sh(f"cd {BASE/'harness'} && python abuse.py --host http://localhost:{port} --only {tid} --out {out}", check=False, quiet=True)
+    finally:
+        rn.stop(app)
+    if not out.exists():
+        print('⚠ không có kết quả (xem log app:', lg, ')')
+        return
+    r = json.load(open(out))['results'][0]
+    print(f"\n{ICON.get(r['status'], r['status'])}   {r['detail']}")
+    if r.get('metrics'):
+        print('   số liệu:', json.dumps(r['metrics'], ensure_ascii=False))
+
+
+for row in _abuse().catalogue():
+    print(*row[:5], sep=' | ')
+
+#%% md
+#### 11.3.1 SEC3 — Brute force và rate limit (B01–B10)
+B01 → B04 đi theo chuỗi: có chặn không → chặn có tự mở không → spraying có qua mặt không → IP giả có qua mặt không.
+
+#%% code
+# B01 · Brute force mat khau 1 tai khoan
+run_sec('B01')
+
+#%% code
+# B02 · Khoa tai khoan co tu go khong
+run_sec('B02')
+
+#%% code
+# B03 · Password spraying
+run_sec('B03')
+
+#%% code
+# B04 · Qua mat bang X-Forwarded-For gia
+run_sec('B04')
+
+#%% code
+# B05 · Do tai khoan qua thoi gian phan hoi
+run_sec('B05')
+
+#%% code
+# B06 · Chinh sach mat khau
+run_sec('B06')
+
+#%% code
+# B07 · Dang ky hang loat
+run_sec('B07')
+
+#%% code
+# B08 · Burst API
+run_sec('B08')
+
+#%% code
+# B09 · Do token chia se
+run_sec('B09')
+
+#%% code
+# B10 · Do refresh token
+run_sec('B10')
+
+#%% md
+#### 11.3.2 SEC4 — Tấn công token (T01–T04)
+
+#%% code
+# T01 · Sua payload JWT
+run_sec('T01')
+
+#%% code
+# T02 · Dung lai refresh token
+run_sec('T02')
+
+#%% code
+# T03 · Access token sau logout
+run_sec('T03')
+
+#%% code
+# T04 · Nham lan loai token
+run_sec('T04')
+
+#%% md
+#### 11.3.3 SEC5 — DoS / robustness (D01–D06): không 5xx, không treo
+
+#%% code
+# D01 · JSON long 5000 cap
+run_sec('D01')
+
+#%% code
+# D02 · URL qua dai
+run_sec('D02')
+
+#%% code
+# D03 · Header qua lon
+run_sec('D03')
+
+#%% code
+# D04 · Tim kiem nang
+run_sec('D04')
+
+#%% code
+# D05 · Phuong thuc HTTP la
+run_sec('D05')
+
+#%% code
+# D06 · Body XML (XXE)
+run_sec('D06')
+
+#%% md
+#### 11.3.4 SEC7 — HTTP hardening (H01–H03)
+
+#%% code
+# H01 · Cache-Control: no-store
+run_sec('H01')
+
+#%% code
+# H02 · CORS preflight
+run_sec('H02')
+
+#%% code
+# H03 · Lo phien ban qua header
+run_sec('H03')
+
+#%% code
+# (tùy chọn) chạy cả 23 test (mỗi test khởi động lại app, ~15 phút)
+for tid in _abuse().CASES:
+    run_sec(tid)
+
+#%% md
+#### 11.3.5 Tổng kết lạm dụng
+
+#%% code
+ag = A()
+ab = ag.load_abuse()
+if len(ab):
+    ab = ab[ab.label == ACTIVE]
+    display(ab[['id', 'metric', 'severity', 'status', 'detail']].sort_values('id'))
+    print(ag.abuse_summary(ab, ACTIVE))
+else:
+    print('chưa chạy test lạm dụng nào')
+
+#%% md
+### 11.4 (tùy chọn) Quét lỗ hổng thư viện bằng Trivy
+Mặc định tắt. Cần tải Trivy và CSDL lỗ hổng (vài chục MB).
+
+#%% code
+RUN_TRIVY = False
+if RUN_TRIVY:
+    sh("curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin", timeout=600)
+    rep = BASE / 'results' / ACTIVE / 'trivy.json'
+    sh(f"trivy fs --scanners vuln --severity HIGH,CRITICAL --format json -o {rep} {BASE/'work'/ACTIVE}", timeout=1200)
+    t = json.load(open(rep))
+    print('Số lỗ hổng HIGH/CRITICAL:', sum(len(r.get('Vulnerabilities') or []) for r in t.get('Results', [])))
+
+#%% md
+## 12. Báo cáo
+Chỉ đọc kết quả đã có; chạy lại bất cứ lúc nào. Báo cáo **tiếng Việt**, đọc từ trên xuống:
+1. **Kết luận nhanh** — 5 khu vực (build/test, hiệu năng, mở rộng, bảo mật, toàn vẹn), mỗi khu vực một dòng ✅/⚠️/❌.
+2. **Số liệu không dùng được** — gộp theo nguyên nhân (vd. máy đo quá tải) kèm cách xử lý, thay vì hàng loạt dòng ✗.
+3. **Chi tiết theo câu hỏi** — mỗi dòng có **mục tiêu** nên chấm được cả khi chỉ có một phiên bản. Ngưỡng chỉnh ở `report.TARGETS`.
+4. **Việc cần sửa** — các kiểm tra bảo mật FAIL, vì sao nguy hiểm, gợi ý sửa.
+5. **So sánh phiên bản** — mới so với **mốc (baseline)**; "không đổi đáng kể" = chênh lệch nhỏ hơn mức nhiễu giữa các lần đo lặp nên **không được kết luận**.
+
+**Baseline** là phiên bản gốc (`CFG['versions']['baseline']`) dùng làm mốc để biết commit mới tốt hơn hay tệ hơn. Chọn mốc khác bằng `base=`.
+
+### 12.1 Báo cáo
+
+#%% code
+import report
+BASE_LABEL = CFG.get('baseline_label', 'baseline')
+model = report.show(base=BASE_LABEL)                       # tất cả nhãn đã đo; mốc = baseline
+# So sánh đúng 2 commit bất kỳ: report.show(base='c_1a2b3c4', labels=['c_1a2b3c4', 'c_9f8e7d6'])
+
+#%% md
+### 12.2 Bảng thô theo mã thước đo (P1…Q3) — dành cho người muốn tra cứu
+
+#%% code
+pd.set_option('display.width', 250, 'display.max_columns', 30, 'display.max_rows', 200, 'display.max_colwidth', 90)
+ag = A()
+runs = ag.load_runs()
+a = ag.aggregate(runs)
+sc_show, sc_num = ag.scorecard(a)
+display(sc_show)
+
+#%% md
+### 12.3 Case theo API (pivot theo nhãn)
+
+#%% code
+cs_ = ag.cases_summary(a)
+if len(cs_):
+    display(cs_.pivot_table(index=['case', 'loai', 'mo_ta'], columns='label', values=['p50@thap', 'p95@cao', 'rps@cao', 'loi_%@cao']).round(2))
+
+#%% md
+### 12.4 Lưu báo cáo
+Ghi `report.html` (mở bằng trình duyệt, tự đủ), `report.md`, `report.json`, các CSV và nén toàn bộ kết quả.
+
+#%% code
+ag.plot_core(a)
+cmp_ = ag.compare(a, base=BASE_LABEL)
+rp = ag.write_report(a, runs, cmp_, sc_show, cases=cs_, abuse=ag.load_abuse())       # CSV + bảng thô
+html_path, _ = report.build(base=BASE_LABEL)                                          # báo cáo tiếng Việt (ghi đè report.md của bảng thô)
+shutil.make_archive('/kaggle/working/diagramio_results', 'zip', BASE / 'results')
+print('Báo cáo:', html_path, '\nĐã nén kết quả: /kaggle/working/diagramio_results.zip (tải về hoặc Save Version để giữ lại)')
+
+#%% md
+## 13. Đo và so sánh commit trên `main`
+Chọn bất kỳ commit nào **đã nằm trên `main`**, đo trọn gói, rồi so với baseline (hoặc với commit khác). Mỗi commit có **nhãn** riêng; kết quả lưu ở `results/<nhãn>/`.
+
+| Việc | Lệnh |
+|---|---|
+| Xem commit gần đây của `main` | `versions.show_commits(20)` · lọc: `versions.show_commits(50, search='share')` |
+| Đăng ký commit làm một nhãn | `versions.add_version('v2', '1a2b3c4')` · hoặc `versions.add_version('1a2b3c4')` (nhãn `c_1a2b3c4`) · `versions.add_version('tip', 'main')` |
+| Đo trọn gói | `pipeline.run_all('v2')` |
+| Đo từng phần | `pipeline.run_all('v2', phases=['build', 'test', 'contract', 'seed', 'perf'])` |
+| So sánh với baseline | `report.show(base='baseline', labels=['baseline', 'v2'])` |
+| So sánh 2 commit bất kỳ | `report.show(base='v2', labels=['v2', 'v3'])` |
+
+**Các pha** của `run_all`: `build` (build + jar) → `test` (**cổng G1**) → `contract` (hợp đồng API riêng của commit) → `seed` → `perf` (P, R) → `scal` (S1–S5) → `security` (SEC, I1; `abuse=False` để bỏ 23 test lạm dụng, nhanh hơn ~15 phút).
+Thời gian ước tính được in ra trước khi chạy (đầy đủ ≈ vài giờ). Lần đo nào đã có thì bị bỏ qua, nên chạy lại được sau khi bị ngắt. Muốn nhanh để thử: đặt `QUICK = True` ở Bước 1 (số liệu **không** dùng để kết luận).
+
+**Lưu ý công bằng**
+- Mọi phiên bản dùng **cùng** `config.json` (JVM, Postgres, số người dùng, `locust_processes`): đừng đổi giữa các lần đo.
+- Nếu commit đổi API, hợp đồng (`contract`) của nó khác baseline: hàm in ra phần khác biệt. Tải vẫn chạy nhưng so sánh chỉ mang tính tham khảo nếu lượng việc mỗi request đổi.
+- Nếu commit **không qua test (G1)** hoặc lần đo **không hợp lệ (G2)**, báo cáo ghi "không so sánh được" thay vì đưa số.
+- Đổi `locust_processes` (Bước 7) thì phải **đo lại baseline**, nếu không thang đo không còn chung.
+
+#%% code
+import versions, pipeline, report
+versions.show_commits(20)
+
+#%% code
+# Đăng ký commit muốn đo (sửa sha cho đúng; phải nằm trên main). Nhãn 'v2' có thể đặt tùy ý.
+NEW = versions.add_version('v2', 'main', cfg=CFG)          # ví dụ: commit mới nhất của main
+# NEW = versions.add_version('v2', '1a2b3c4', cfg=CFG)     # hoặc một commit cụ thể
+
+#%% code
+pipeline.run_all(NEW)                                      # hoặc phases=[...], abuse=False
+
+#%% code
+report.show(base=BASE_LABEL, labels=[BASE_LABEL, NEW])
+
+#%% md
+**Lưu kết quả:** Kaggle xóa `/kaggle/working` khi session kết thúc. Dùng **Save Version → Save & Run All** hoặc tải `diagramio_results.zip`.
