@@ -8,7 +8,9 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record UpdateDiagramRequest(
-        @NotBlank @Size(min = 1, max = 255) String title,
+        @NotBlank @Size(min = 1, max = 255)
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+        String title,
         @NotNull @Pattern(regexp = "UML|ERD") String diagramType,
         @NotNull Integer version,
         @NotNull

@@ -9,13 +9,14 @@ import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
 import java.util.List;
+import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springdoc.core.utils.SpringDocUtils;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
  * Tài liệu OpenAPI. Mặc định mọi endpoint nhận JWT (bearerAuth) hoặc token chia sẻ (shareToken);
- * endpoint công khai đánh dấu @SecurityRequirements() để bỏ yêu cầu này.
+ * endpoint chỉ truy cập công khai dùng @SecurityRequirements để bỏ yêu cầu này.
  */
 @Configuration
 public class OpenApiConfig {
@@ -55,5 +56,14 @@ public class OpenApiConfig {
                 // Hai mục riêng = một trong hai là đủ
                 .addSecurityItem(new SecurityRequirement().addList(BEARER_AUTH))
                 .addSecurityItem(new SecurityRequirement().addList(SHARE_TOKEN));
+    }
+
+    @Bean
+    public OpenApiCustomizer diagramReadSecurity() {
+        // Mục rỗng cho phép đọc sơ đồ công khai. JWT và share token dùng cho sơ đồ riêng tư.
+        return api -> api.getPaths().get("/api/v1/diagrams/{id}").getGet().setSecurity(List.of(
+                new SecurityRequirement(),
+                new SecurityRequirement().addList(BEARER_AUTH),
+                new SecurityRequirement().addList(SHARE_TOKEN)));
     }
 }
