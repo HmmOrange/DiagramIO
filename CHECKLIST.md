@@ -62,10 +62,10 @@ Thứ tự: H1 → (H2, H3, H8) → H4 → (H5, H6) → H7; H9 làm song song t�
 - [ ] Test: origin lạ bị chặn ở preflight; origin trong whitelist qua được; `X-Forwarded-Host` giả không làm đổi `shareUrl`.
 
 ### B3. Sửa `isPublic` (P1, cần cho H6)
-- [ ] Đổi `UpdateDiagramRequest.isPublic` từ `boolean` sang `Boolean`.
-- [ ] Đổi tham số `DiagramService.updateDiagram` sang `Boolean`; `null` thì giữ nguyên giá trị cũ.
-- [ ] Cập nhật OpenAPI (mô tả rõ "bỏ trống thì giữ nguyên").
-- [ ] Test: owner bỏ trường thì sơ đồ public vẫn public; owner gửi `false` thì thành private; editor qua link bỏ trường hoặc gửi khác thì không đổi.
+- [x] Đổi `UpdateDiagramRequest.isPublic` từ `boolean` sang `Boolean`.
+- [x] Đổi tham số `DiagramService.updateDiagram` sang `Boolean`; `null` thì giữ nguyên giá trị cũ.
+- [x] Cập nhật OpenAPI (mô tả rõ "bỏ trống thì giữ nguyên").
+- [x] Test: owner bỏ trường thì sơ đồ public vẫn public; owner gửi `false` thì thành private; editor qua link bỏ trường hoặc gửi khác thì không đổi.
 
 ### E1. OpenAPI khớp code (P1, cần cho H3, H9)
 - [ ] Thêm `title` vào `required` của `UpdateDiagramRequest`.
