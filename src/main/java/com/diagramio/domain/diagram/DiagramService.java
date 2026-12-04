@@ -40,12 +40,11 @@ public class DiagramService {
     }
 
     /**
-     * Owner hoặc người cầm link edit được sửa. Chỉ owner được đổi trạng thái công khai;
-     * người sửa qua link gửi isPublic khác thì giữ nguyên giá trị cũ.
+     * Owner hoặc người cầm link edit được sửa. Trạng thái công khai chỉ đổi khi owner gửi isPublic khác null.
      * updatedBy là người đăng nhập, NULL nếu sửa qua link mà không đăng nhập.
      */
     public Diagram updateDiagram(UUID id, String title, DiagramType diagramType, DiagramData data,
-                                 boolean isPublic, Caller caller, Integer requestVersion) {
+                                 Boolean isPublic, Caller caller, Integer requestVersion) {
         if (id == null) {
             throw new InvalidInputException("Diagram id is required");
         }
@@ -59,8 +58,7 @@ public class DiagramService {
         Instant now = Instant.now();
         current.updateMetadata(title, diagramType, caller.userId(), now);
         current.replaceContent(data, caller.userId(), now);
-        // Chỉ owner đổi được trạng thái công khai; người sửa qua link gửi giá trị khác thì bỏ qua
-        if (Permission.MANAGE.isGrantedTo(caller, current)) {
+        if (isPublic != null && Permission.MANAGE.isGrantedTo(caller, current)) {
             current.setPublic(isPublic);
         }
         return repository.save(current);

@@ -14,5 +14,7 @@ public record UpdateDiagramRequest(
         @NotNull
         @Schema(types = "object", implementation = Object.class, example = "{\"nodes\": [], \"edges\": []}")
         JsonNode data,
-        boolean isPublic) {
+        @Schema(types = {"boolean", "null"},
+                description = "Chỉ chủ sơ đồ được đổi. Bỏ trống hoặc gửi null thì giữ nguyên trạng thái công khai.")
+        Boolean isPublic) {
 }
