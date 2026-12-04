@@ -68,10 +68,10 @@ Thứ tự: H1 → (H2, H3, H8) → H4 → (H5, H6) → H7; H9 làm song song t�
 - [x] Test: owner bỏ trường thì sơ đồ public vẫn public; owner gửi `false` thì thành private; editor qua link bỏ trường hoặc gửi khác thì không đổi.
 
 ### E1. OpenAPI khớp code (P1, cần cho H3, H9)
-- [ ] Thêm `title` vào `required` của `UpdateDiagramRequest`.
-- [ ] Khai báo security "tùy chọn" cho `GET /diagrams/{id}`, `/diagrams/public`, `/shares/{token}`, `/health`.
-- [ ] Xuất lại `docs/openapi.yaml` từ `/v3/api-docs`.
-- [ ] Thêm bước CI: khởi động app, xuất spec, `git diff --exit-code docs/openapi.yaml`.
+- [x] Thêm `title` vào `required` của `UpdateDiagramRequest`.
+- [x] Khai báo security "tùy chọn" cho `GET /diagrams/{id}`, `/diagrams/public`, `/shares/{token}`, `/health`.
+- [x] Xuất lại `docs/openapi.yaml` từ `/v3/api-docs`.
+- [x] Thêm bước CI: khởi động app, xuất spec, `git diff --exit-code docs/openapi.yaml`.
 
 ### H2. Khung dự án frontend
 - [ ] Khởi tạo `web/` bằng Vite (React + TypeScript); thêm React Router và TanStack Query.
