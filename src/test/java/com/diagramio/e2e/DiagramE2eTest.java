@@ -12,6 +12,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class DiagramE2eTest extends E2eTestBase {
 
@@ -618,6 +621,25 @@ class DiagramE2eTest extends E2eTestBase {
         assertThat(containsId(allPages(Actor.anonymous(), API + "/diagrams/public"), id)).isFalse();
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(booleans = false)
+    void updatePublicDiagramThroughEditLinkKeepsVisibility(Boolean isPublic) {
+        Actor owner = registerAndLogin();
+        String id = createDiagramId(owner);
+        JsonNode published = setPublic(owner, id, true);
+        Actor editor = Actor.shareOnly(shareToken(owner, id, "edit"));
+        JsonNode data = dataWith("Edited");
+
+        Res response = updateDiagram(editor, id, "Edited", published.path("diagramType").asText(),
+                published.path("version").asInt(), data, isPublic);
+
+        assertStatus(response, 200);
+        assertThat(response.json().path("isPublic").booleanValue()).isTrue();
+        assertThat(response.json().path("data")).isEqualTo(data);
+        assertStatus(get(API + "/diagrams/" + id).send(), 200);
+    }
+
     @Test
     void updateDiagramViewShareTokenReturns403AndLeavesDataUnchanged() {
         Actor a = registerAndLogin();
@@ -699,6 +721,51 @@ class DiagramE2eTest extends E2eTestBase {
         JsonNode u = setPublic(a, id, true);
         assertThat(u.path("isPublic").asBoolean()).isTrue();
         assertStatus(get(API + "/diagrams/" + id).send(), 200);
+    }
+
+    @Test
+    void updateDiagramOwnerCanOmitIsPublicAndKeepDiagramPublic() {
+        Actor owner = registerAndLogin();
+        String id = createDiagramId(owner);
+        JsonNode published = setPublic(owner, id, true);
+        JsonNode data = dataWith("Edited");
+
+        Res response = updateDiagram(owner, id, "Edited", published.path("diagramType").asText(),
+                published.path("version").asInt(), data, null);
+
+        assertStatus(response, 200);
+        assertThat(response.json().path("isPublic").booleanValue()).isTrue();
+        assertThat(response.json().path("data")).isEqualTo(data);
+        assertStatus(get(API + "/diagrams/" + id).send(), 200);
+    }
+
+    @Test
+    void updateDiagramOwnerCanSendNullIsPublicAndKeepDiagramPublic() {
+        Actor owner = registerAndLogin();
+        String id = createDiagramId(owner);
+        JsonNode published = setPublic(owner, id, true);
+        ObjectNode body = obj("title", "Edited", "diagramType", published.path("diagramType").asText(),
+                "version", published.path("version").asInt(), "data", dataWith("Edited"));
+        body.putNull("isPublic");
+
+        Res response = put(API + "/diagrams/" + id).as(owner).json(body).send();
+
+        assertStatus(response, 200);
+        assertThat(response.json().path("isPublic").booleanValue()).isTrue();
+        assertStatus(get(API + "/diagrams/" + id).send(), 200);
+    }
+
+    @Test
+    void updateDiagramOwnerCanMakePublicDiagramPrivateWithExplicitFalse() {
+        Actor owner = registerAndLogin();
+        String id = createDiagramId(owner);
+        setPublic(owner, id, true);
+
+        JsonNode updated = setPublic(owner, id, false);
+
+        assertThat(updated.path("isPublic").isBoolean()).isTrue();
+        assertThat(getDiagram(owner, id).path("isPublic").booleanValue()).isFalse();
+        assertError(get(API + "/diagrams/" + id).send(), 401);
     }
 
     // ------------------------------------------------------------------ DELETE /diagrams/{id}
