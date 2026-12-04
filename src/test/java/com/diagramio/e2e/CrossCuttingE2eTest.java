@@ -168,6 +168,19 @@ class CrossCuttingE2eTest extends E2eTestBase {
             assertThat(title.path("maxLength").asInt()).as("%s.title maxLength", name).isEqualTo(255);
             assertThat(title.path("minLength").asInt()).as("%s.title minLength", name).isEqualTo(1);
         }
+        assertThat(schemas.path("UpdateDiagramRequest").path("required")).contains(parse("\"title\""));
+    }
+
+    @Test
+    void openApiDocsDeclareAnonymousAccessForPublicReads() {
+        JsonNode paths = get("/v3/api-docs").send().json().path("paths");
+        JsonNode diagram = paths.path(API + "/diagrams/{id}").path("get");
+        assertThat(diagram.path("security")).isEqualTo(parse("[{},{\"bearerAuth\":[]},{\"shareToken\":[]}]"));
+
+        for (String path : new String[] {"/diagrams/public", "/shares/{token}", "/health"}) {
+            assertThat(paths.path(API + path).path("get").path("security"))
+                    .as("%s does not require auth headers", path).isEqualTo(parse("[]"));
+        }
     }
 
     @Test

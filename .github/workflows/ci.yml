@@ -36,6 +36,41 @@ jobs:
       - name: Build and test
         run: ./mvnw -B -ntp verify
 
+      - name: Check generated OpenAPI
+        shell: bash
+        run: |
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export POSTGRES_PASSWORD="$(openssl rand -hex 16)"
+          database=$(docker run --rm --detach --env POSTGRES_PASSWORD \
+            --publish 127.0.0.1::5432 postgres:15-alpine)
+          cleanup() {
+            if [[ -n "${app_pid:-}" ]]; then
+              kill "$app_pid" 2>/dev/null || true
+            fi
+            docker stop "$database" >/dev/null
+          }
+          trap cleanup EXIT
+
+          for attempt in {1..30}; do
+            docker exec "$database" pg_isready -h 127.0.0.1 -U postgres -q && break
+            sleep 1
+          done
+          docker exec "$database" pg_isready -h 127.0.0.1 -U postgres -q
+
+          export SPRING_DATASOURCE_URL="jdbc:postgresql://$(docker port "$database" 5432/tcp)/postgres"
+          export SPRING_DATASOURCE_USERNAME=postgres
+          export SPRING_DATASOURCE_PASSWORD="$POSTGRES_PASSWORD"
+          java -jar target/diagramio-0.0.1-SNAPSHOT.jar --server.address=127.0.0.1 --server.port=18080 \
+            >target/openapi-app.log 2>&1 &
+          app_pid=$!
+
+          if ! curl --fail --silent --show-error --retry 45 --retry-connrefused --retry-delay 1 \
+            --max-time 5 --output docs/openapi.yaml http://127.0.0.1:18080/v3/api-docs.yaml; then
+            cat target/openapi-app.log
+            exit 1
+          fi
+          git diff --exit-code -- docs/openapi.yaml
+
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4
