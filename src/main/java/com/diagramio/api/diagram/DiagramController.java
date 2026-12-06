@@ -23,7 +23,6 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
-import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -64,9 +63,8 @@ public class DiagramController {
             @RequestParam(defaultValue = "20") int size,
             @CurrentUser UUID ownerId) {
         DiagramType typeFilter = diagramType == null || diagramType.isBlank() ? null : DiagramType.from(diagramType);
-        List<Diagram> diagrams = diagramService.getDiagramsByOwner(ownerId, typeFilter, title, page, size);
-        long total = diagramService.countDiagramsByOwner(ownerId, typeFilter, title);
-        return pageResponse(diagrams, page, size, total);
+        return PageResponse.from(diagramService.getDiagramsByOwner(ownerId, typeFilter, title, page, size)
+                .map(DiagramSummaryResponse::from));
     }
 
     @PostMapping
@@ -96,8 +94,7 @@ public class DiagramController {
     public PageResponse<DiagramSummaryResponse> getPublicDiagrams(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        List<Diagram> diagrams = diagramService.getPublicDiagrams(page, size);
-        return pageResponse(diagrams, page, size, diagramService.countPublicDiagrams());
+        return PageResponse.from(diagramService.getPublicDiagrams(page, size).map(DiagramSummaryResponse::from));
     }
 
     @GetMapping("/{id}")
@@ -145,14 +142,5 @@ public class DiagramController {
     public ResponseEntity<Void> delete(@PathVariable UUID id, Caller caller) {
         diagramService.deleteDiagram(id, caller);
         return ResponseEntity.noContent().build();
-    }
-
-    private PageResponse<DiagramSummaryResponse> pageResponse(
-            List<Diagram> diagrams, int page, int size, long total) {
-        List<DiagramSummaryResponse> content = diagrams.stream()
-                .map(DiagramSummaryResponse::from)
-                .toList();
-        int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / size);
-        return new PageResponse<>(content, page, size, total, totalPages);
     }
 }

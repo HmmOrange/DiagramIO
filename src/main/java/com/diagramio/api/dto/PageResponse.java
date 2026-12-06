@@ -1,5 +1,6 @@
 package com.diagramio.api.dto;
 
+import com.diagramio.domain.PageResult;
 import java.util.List;
 
 public record PageResponse<T>(
@@ -8,4 +9,9 @@ public record PageResponse<T>(
         int size,
         long totalElements,
         int totalPages) {
+
+    public static <T> PageResponse<T> from(PageResult<T> result) {
+        return new PageResponse<>(result.content(), result.page(), result.size(), result.totalElements(),
+                result.totalPages());
+    }
 }

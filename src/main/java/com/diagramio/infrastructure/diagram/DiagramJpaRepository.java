@@ -7,17 +7,19 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface DiagramJpaRepository extends JpaRepository<DiagramEntity, UUID> {
 
-    Page<DiagramEntity> findByOwnerId(UUID ownerId, Pageable pageable);
+    // Các truy vấn danh sách trả DiagramSummaryRow nên chỉ SELECT cột tóm tắt, không đọc cột data (JSONB lớn).
 
-    Page<DiagramEntity> findByOwnerIdAndDiagramType(
+    Page<DiagramSummaryRow> findByOwnerId(UUID ownerId, Pageable pageable);
+
+    Page<DiagramSummaryRow> findByOwnerIdAndDiagramType(
             UUID ownerId, String diagramType, Pageable pageable);
 
-    Page<DiagramEntity> findByOwnerIdAndTitleContainingIgnoreCase(
+    Page<DiagramSummaryRow> findByOwnerIdAndTitleContainingIgnoreCase(
             UUID ownerId, String title, Pageable pageable);
 
-    Page<DiagramEntity> findByOwnerIdAndDiagramTypeAndTitleContainingIgnoreCase(
+    Page<DiagramSummaryRow> findByOwnerIdAndDiagramTypeAndTitleContainingIgnoreCase(
             UUID ownerId, String diagramType, String title,
             Pageable pageable);
 
-    Page<DiagramEntity> findByIsPublicTrue(Pageable pageable);
+    Page<DiagramSummaryRow> findByIsPublicTrue(Pageable pageable);
 }

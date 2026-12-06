@@ -2,6 +2,7 @@ package com.diagramio.infrastructure.diagram;
 
 import com.diagramio.domain.diagram.Diagram;
 import com.diagramio.domain.diagram.DiagramData;
+import com.diagramio.domain.diagram.DiagramSummary;
 import com.diagramio.domain.diagram.DiagramType;
 import org.springframework.stereotype.Component;
 
@@ -41,5 +42,10 @@ public class DiagramMapper {
         entity.setCreatedAt(diagram.getCreatedAt());
         entity.setUpdatedAt(diagram.getUpdatedAt());
         return entity;
+    }
+
+    public DiagramSummary toSummary(DiagramSummaryRow row) {
+        return new DiagramSummary(row.id(), row.title(), DiagramType.valueOf(row.diagramType()), row.version(),
+                row.isPublic(), row.ownerId(), row.updatedBy(), row.createdAt(), row.updatedAt());
     }
 }
