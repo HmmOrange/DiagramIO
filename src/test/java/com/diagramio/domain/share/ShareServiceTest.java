@@ -65,7 +65,7 @@ class ShareServiceTest {
     @Test
     @DisplayName("Chủ sở hữu có thể lấy danh sách liên kết chia sẻ")
     void getShares_OwnerSuccess() {
-        when(diagramRepository.findById(diagramId)).thenReturn(Optional.of(sampleDiagram));
+        when(diagramRepository.findAccessInfo(diagramId)).thenReturn(Optional.of(sampleDiagram.accessInfo()));
         DiagramShare share = new DiagramShare(UUID.randomUUID(), diagramId, "token123", ShareRole.VIEW, Instant.now());
         when(shareRepository.findByDiagramId(diagramId)).thenReturn(List.of(share));
 
@@ -78,7 +78,7 @@ class ShareServiceTest {
     @Test
     @DisplayName("Người dùng khác cố lấy danh sách chia sẻ sẽ bị 403 Forbidden")
     void getShares_ForbiddenForNonOwner() {
-        when(diagramRepository.findById(diagramId)).thenReturn(Optional.of(sampleDiagram));
+        when(diagramRepository.findAccessInfo(diagramId)).thenReturn(Optional.of(sampleDiagram.accessInfo()));
 
         assertThatThrownBy(() -> shareService.getShares(diagramId, Caller.user(otherUserId)))
                 .isInstanceOf(ForbiddenException.class)
@@ -88,7 +88,7 @@ class ShareServiceTest {
     @Test
     @DisplayName("Người cầm link edit vẫn không được quản lý liên kết (chỉ owner)")
     void createShare_ForbiddenForEditShareToken() {
-        when(diagramRepository.findById(diagramId)).thenReturn(Optional.of(sampleDiagram));
+        when(diagramRepository.findAccessInfo(diagramId)).thenReturn(Optional.of(sampleDiagram.accessInfo()));
 
         assertThatThrownBy(() -> shareService.createShare(diagramId, ShareRole.EDIT,
                 Caller.shareToken(diagramId, ShareRole.EDIT)))
@@ -98,7 +98,7 @@ class ShareServiceTest {
     @Test
     @DisplayName("Sơ đồ không tồn tại sẽ bị 404 NotFound")
     void getShares_DiagramNotFound() {
-        when(diagramRepository.findById(diagramId)).thenReturn(Optional.empty());
+        when(diagramRepository.findAccessInfo(diagramId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> shareService.getShares(diagramId, Caller.user(ownerId)))
                 .isInstanceOf(NotFoundException.class);
@@ -107,7 +107,7 @@ class ShareServiceTest {
     @Test
     @DisplayName("Chủ sở hữu tạo liên kết chia sẻ thành công với quyền view")
     void createShare_Success() {
-        when(diagramRepository.findById(diagramId)).thenReturn(Optional.of(sampleDiagram));
+        when(diagramRepository.findAccessInfo(diagramId)).thenReturn(Optional.of(sampleDiagram.accessInfo()));
         when(shareRepository.save(any(DiagramShare.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         DiagramShare created = shareService.createShare(diagramId, ShareRole.VIEW, Caller.user(ownerId));
@@ -126,7 +126,7 @@ class ShareServiceTest {
         UUID shareId = UUID.randomUUID();
         DiagramShare storedAfterUpdate = new DiagramShare(shareId, diagramId, "token123", ShareRole.EDIT, Instant.now());
 
-        when(diagramRepository.findById(diagramId)).thenReturn(Optional.of(sampleDiagram));
+        when(diagramRepository.findAccessInfo(diagramId)).thenReturn(Optional.of(sampleDiagram.accessInfo()));
         when(shareRepository.updateRole(shareId, diagramId, ShareRole.EDIT)).thenReturn(true);
         when(shareRepository.findById(shareId)).thenReturn(Optional.of(storedAfterUpdate));
 
@@ -141,7 +141,7 @@ class ShareServiceTest {
     @DisplayName("Đổi quyền link vừa bị thu hồi trả 404, không tạo lại link")
     void updateShareRole_RevokedLink_NotFoundAndNotRecreated() {
         UUID shareId = UUID.randomUUID();
-        when(diagramRepository.findById(diagramId)).thenReturn(Optional.of(sampleDiagram));
+        when(diagramRepository.findAccessInfo(diagramId)).thenReturn(Optional.of(sampleDiagram.accessInfo()));
         when(shareRepository.updateRole(shareId, diagramId, ShareRole.EDIT)).thenReturn(false);
 
         assertThatThrownBy(() -> shareService.updateShareRole(diagramId, shareId, ShareRole.EDIT, Caller.user(ownerId)))
@@ -155,7 +155,7 @@ class ShareServiceTest {
         UUID shareId = UUID.randomUUID();
         DiagramShare oldShare = new DiagramShare(shareId, diagramId, "token123", ShareRole.VIEW, Instant.now());
 
-        when(diagramRepository.findById(diagramId)).thenReturn(Optional.of(sampleDiagram));
+        when(diagramRepository.findAccessInfo(diagramId)).thenReturn(Optional.of(sampleDiagram.accessInfo()));
         when(shareRepository.findById(shareId)).thenReturn(Optional.of(oldShare));
 
         shareService.revokeShare(diagramId, shareId, Caller.user(ownerId));

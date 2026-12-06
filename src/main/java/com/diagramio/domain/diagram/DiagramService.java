@@ -58,14 +58,14 @@ public class DiagramService {
         Instant now = Instant.now();
         current.updateMetadata(title, diagramType, caller.userId(), now);
         current.replaceContent(data, caller.userId(), now);
-        if (isPublic != null && Permission.MANAGE.isGrantedTo(caller, current)) {
+        if (isPublic != null && Permission.MANAGE.isGrantedTo(caller, current.accessInfo())) {
             current.setPublic(isPublic);
         }
         return repository.save(current);
     }
 
     public void deleteDiagram(UUID id, Caller caller) {
-        access.require(id, caller, Permission.MANAGE);
+        access.requireAccess(id, caller, Permission.MANAGE);
         repository.deleteById(id);
     }
 

@@ -41,12 +41,12 @@ public class DiagramVersionService {
     }
 
     public List<DiagramVersion> listVersions(UUID diagramId, Caller caller) {
-        access.require(diagramId, caller, Permission.VIEW_HISTORY);
+        access.requireAccess(diagramId, caller, Permission.VIEW_HISTORY);
         return versionRepository.findByDiagramId(diagramId);
     }
 
     public DiagramVersion getVersion(UUID diagramId, UUID versionId, Caller caller) {
-        access.require(diagramId, caller, Permission.VIEW_HISTORY);
+        access.requireAccess(diagramId, caller, Permission.VIEW_HISTORY);
         return findVersion(diagramId, versionId);
     }
 

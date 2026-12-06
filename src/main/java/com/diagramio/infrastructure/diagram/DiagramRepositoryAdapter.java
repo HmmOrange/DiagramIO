@@ -1,6 +1,7 @@
 package com.diagramio.infrastructure.diagram;
 
 import com.diagramio.domain.PageResult;
+import com.diagramio.domain.access.DiagramAccessInfo;
 import com.diagramio.domain.diagram.Diagram;
 import com.diagramio.domain.diagram.DiagramRepository;
 import com.diagramio.domain.diagram.DiagramSummary;
@@ -42,6 +43,12 @@ public class DiagramRepositoryAdapter implements DiagramRepository {
     @Override
     public Optional<Diagram> findById(UUID id) {
         return repository.findById(id).map(mapper::toDomain);
+    }
+
+    @Override
+    public Optional<DiagramAccessInfo> findAccessInfo(UUID id) {
+        return repository.findAccessById(id)
+                .map(row -> new DiagramAccessInfo(row.id(), row.ownerId(), row.isPublic()));
     }
 
     @Override

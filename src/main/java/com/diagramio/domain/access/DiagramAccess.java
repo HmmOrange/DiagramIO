@@ -24,19 +24,26 @@ public class DiagramAccess {
         this.diagramRepository = diagramRepository;
     }
 
-    /** Đọc sơ đồ và kiểm tra quyền; trả về sơ đồ nếu được phép. */
+    /** Đọc sơ đồ (kèm data) và kiểm tra quyền; trả về sơ đồ nếu được phép. Dùng khi cần nội dung sơ đồ. */
     public Diagram require(UUID diagramId, Caller caller, Permission permission) {
-        if (diagramId == null) {
-            throw new DiagramNotFoundException("Diagram not found");
-        }
-        Diagram diagram = diagramRepository.findById(diagramId)
-                .orElseThrow(() -> new DiagramNotFoundException("Diagram not found: " + diagramId));
-        check(diagram, caller, permission);
+        Diagram diagram = diagramRepository.findById(requireId(diagramId))
+                .orElseThrow(() -> notFound(diagramId));
+        check(diagram.accessInfo(), caller, permission);
         return diagram;
     }
 
-    /** Kiểm tra quyền trên sơ đồ đã đọc sẵn. */
-    public void check(Diagram diagram, Caller caller, Permission permission) {
+    /**
+     * Chỉ kiểm tra quyền, không đọc data của sơ đồ. Dùng khi chỉ cần biết người gọi có quyền không
+     * (xóa sơ đồ, xem lịch sử phiên bản, quản lý link chia sẻ).
+     */
+    public DiagramAccessInfo requireAccess(UUID diagramId, Caller caller, Permission permission) {
+        DiagramAccessInfo info = diagramRepository.findAccessInfo(requireId(diagramId))
+                .orElseThrow(() -> notFound(diagramId));
+        check(info, caller, permission);
+        return info;
+    }
+
+    private void check(DiagramAccessInfo diagram, Caller caller, Permission permission) {
         if (permission.isGrantedTo(caller, diagram)) {
             return;
         }
@@ -44,5 +51,16 @@ public class DiagramAccess {
             throw new UnauthorizedException("Authentication required");
         }
         throw new ForbiddenException(permission.deniedMessage());
+    }
+
+    private static UUID requireId(UUID diagramId) {
+        if (diagramId == null) {
+            throw new DiagramNotFoundException("Diagram not found");
+        }
+        return diagramId;
+    }
+
+    private static DiagramNotFoundException notFound(UUID diagramId) {
+        return new DiagramNotFoundException("Diagram not found: " + diagramId);
     }
 }

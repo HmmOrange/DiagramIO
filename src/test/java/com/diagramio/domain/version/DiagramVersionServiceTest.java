@@ -57,6 +57,7 @@ class DiagramVersionServiceTest {
         diagram = new Diagram(diagramId, "Shop ERD", DiagramType.ERD, CURRENT_DATA, 5, false, ownerId, ownerId,
                 NOW.minusSeconds(3600), NOW.minusSeconds(60));
         when(diagramRepository.findById(diagramId)).thenReturn(Optional.of(diagram));
+        when(diagramRepository.findAccessInfo(diagramId)).thenAnswer(inv -> Optional.of(diagram.accessInfo()));
         when(versionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(diagramRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
     }
@@ -170,6 +171,8 @@ class DiagramVersionServiceTest {
         when(versionRepository.findByDiagramId(diagramId)).thenReturn(List.of(v));
 
         assertThat(service.listVersions(diagramId, Caller.shareToken(diagramId, ShareRole.VIEW))).containsExactly(v);
+        // chỉ cần biết quyền nên không đọc cả sơ đồ (kèm data)
+        verify(diagramRepository, never()).findById(diagramId);
     }
 
     @Test

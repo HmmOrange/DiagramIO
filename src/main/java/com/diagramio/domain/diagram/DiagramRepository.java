@@ -1,6 +1,7 @@
 package com.diagramio.domain.diagram;
 
 import com.diagramio.domain.PageResult;
+import com.diagramio.domain.access.DiagramAccessInfo;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -8,6 +9,9 @@ public interface DiagramRepository {
     Diagram save(Diagram diagram);
 
     Optional<Diagram> findById(UUID id);
+
+    /** Chỉ id, owner và trạng thái công khai để kiểm tra quyền; không đọc data của sơ đồ. */
+    Optional<DiagramAccessInfo> findAccessInfo(UUID id);
 
     /**
      * Một trang sơ đồ của owner kèm tổng số, mới sửa trước (updatedAt giảm dần, rồi id) nên các trang không

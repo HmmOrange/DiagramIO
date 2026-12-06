@@ -204,7 +204,7 @@ class DiagramServiceTest {
     void deleteDiagramRejectsNonOwner() {
         UUID id = UUID.randomUUID();
         Diagram diagram = diagram(id, 1);
-        when(repository.findById(id)).thenReturn(java.util.Optional.of(diagram));
+        when(repository.findAccessInfo(id)).thenReturn(java.util.Optional.of(diagram.accessInfo()));
 
         assertThrows(ForbiddenException.class,
                 () -> service.deleteDiagram(id, Caller.user(UUID.randomUUID())));
@@ -219,11 +219,13 @@ class DiagramServiceTest {
     void ownerCanDeleteDiagram() {
         UUID id = UUID.randomUUID();
         Diagram diagram = diagram(id, 1);
-        when(repository.findById(id)).thenReturn(java.util.Optional.of(diagram));
+        when(repository.findAccessInfo(id)).thenReturn(java.util.Optional.of(diagram.accessInfo()));
 
         service.deleteDiagram(id, Caller.user(diagram.getOwnerId()));
 
         verify(repository).deleteById(id);
+        // chỉ cần biết quyền nên không đọc cả sơ đồ (kèm data)
+        verify(repository, never()).findById(id);
     }
 
     private Diagram diagram(UUID id, int version) {

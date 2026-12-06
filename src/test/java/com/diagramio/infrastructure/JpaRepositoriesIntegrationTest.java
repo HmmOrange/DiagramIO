@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.diagramio.domain.PageResult;
+import com.diagramio.domain.access.DiagramAccessInfo;
 import com.diagramio.domain.access.ShareRole;
 import com.diagramio.domain.diagram.Diagram;
 import com.diagramio.domain.diagram.DiagramData;
@@ -229,6 +230,23 @@ class JpaRepositoriesIntegrationTest {
         assertThat(result.totalElements()).isEqualTo(2);
         assertThat(result.content()).extracting(DiagramSummary::id).containsExactly(newer, older);
         assertThat(result.content()).allMatch(DiagramSummary::isPublic);
+    }
+
+    @Test
+    void accessInfoHasOnlyWhatPermissionChecksNeed() {
+        Diagram diagram = newDiagram();
+
+        assertThat(diagramRepository.findAccessInfo(diagram.getId())).get()
+                .isEqualTo(new DiagramAccessInfo(diagram.getId(), SEED_USER, false));
+        assertThat(diagramRepository.findAccessInfo(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    void accessInfoReflectsPublicFlag() {
+        Diagram diagram = diagramAt("open", DiagramType.UML, true, Instant.now().truncatedTo(ChronoUnit.MICROS));
+
+        assertThat(diagramRepository.findAccessInfo(diagram.getId())).get()
+                .extracting(DiagramAccessInfo::isPublic).isEqualTo(true);
     }
 
     private Diagram diagramAt(String title, DiagramType type, boolean isPublic, Instant updatedAt) {
