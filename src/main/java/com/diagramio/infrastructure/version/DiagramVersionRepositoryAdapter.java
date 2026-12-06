@@ -3,12 +3,16 @@ package com.diagramio.infrastructure.version;
 import com.diagramio.domain.exception.ConflictException;
 import com.diagramio.domain.version.DiagramVersion;
 import com.diagramio.domain.version.DiagramVersionRepository;
+import com.diagramio.domain.version.DiagramVersionSummary;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -45,9 +49,11 @@ public class DiagramVersionRepositoryAdapter implements DiagramVersionRepository
     }
 
     @Override
-    public List<DiagramVersion> findByDiagramId(UUID diagramId) {
-        return jpaRepository.findByDiagramIdOrderByVersionNumberDesc(diagramId).stream()
-                .map(DiagramVersionEntity::toDomain)
+    public List<DiagramVersionSummary> findSummaries(UUID diagramId, int page, int size) {
+        Pageable newestFirst = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "versionNumber"));
+        return jpaRepository.findByDiagramId(diagramId, newestFirst).stream()
+                .map(row -> new DiagramVersionSummary(row.id(), row.versionNumber(), row.note(), row.createdBy(),
+                        row.createdAt()))
                 .toList();
     }
 

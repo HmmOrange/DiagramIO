@@ -14,6 +14,7 @@ import com.diagramio.domain.exception.ConflictException;
 import com.diagramio.domain.exception.OptimisticLockConflictException;
 import com.diagramio.domain.share.DiagramShare;
 import com.diagramio.domain.version.DiagramVersion;
+import com.diagramio.domain.version.DiagramVersionSummary;
 import com.diagramio.infrastructure.diagram.DiagramMapper;
 import com.diagramio.infrastructure.diagram.DiagramRepositoryAdapter;
 import com.diagramio.infrastructure.share.DiagramShareMapper;
@@ -67,15 +68,46 @@ class JpaRepositoriesIntegrationTest {
         versionRepository.save(snapshot(diagram.getId(), 1));
         DiagramVersion second = versionRepository.save(snapshot(diagram.getId(), 2));
 
-        List<DiagramVersion> versions = versionRepository.findByDiagramId(diagram.getId());
+        List<DiagramVersionSummary> versions = versionRepository.findSummaries(diagram.getId(), 0, 10);
 
-        assertThat(versions).extracting(DiagramVersion::versionNumber).containsExactly(2, 1);
+        assertThat(versions).extracting(DiagramVersionSummary::versionNumber).containsExactly(2, 1);
+        assertThat(versions).first().satisfies(v -> {
+            assertThat(v.id()).isEqualTo(second.id());
+            assertThat(v.note()).isEqualTo("note 2");
+            assertThat(v.createdBy()).isEqualTo(SEED_USER);
+        });
         assertThat(versionRepository.maxVersionNumber(diagram.getId())).isEqualTo(2);
         assertThat(versionRepository.findByIdAndDiagramId(second.id(), diagram.getId()))
                 .get().satisfies(v -> {
                     assertThat(v.data().json()).contains("\"n1\"");
                     assertThat(v.createdBy()).isEqualTo(SEED_USER);
                 });
+    }
+
+    @Test
+    void versionSummariesArePagedNewestFirstWithoutOverlap() {
+        Diagram diagram = newDiagram();
+        for (int i = 1; i <= 5; i++) {
+            versionRepository.save(snapshot(diagram.getId(), i));
+        }
+
+        assertThat(versionRepository.findSummaries(diagram.getId(), 0, 2))
+                .extracting(DiagramVersionSummary::versionNumber).containsExactly(5, 4);
+        assertThat(versionRepository.findSummaries(diagram.getId(), 1, 2))
+                .extracting(DiagramVersionSummary::versionNumber).containsExactly(3, 2);
+        assertThat(versionRepository.findSummaries(diagram.getId(), 2, 2))
+                .extracting(DiagramVersionSummary::versionNumber).containsExactly(1);
+        assertThat(versionRepository.findSummaries(diagram.getId(), 3, 2)).isEmpty();
+    }
+
+    @Test
+    void versionSummariesOfOtherDiagramAreNotMixedIn() {
+        Diagram first = newDiagram();
+        Diagram other = newDiagram();
+        versionRepository.save(snapshot(first.getId(), 1));
+        versionRepository.save(snapshot(other.getId(), 1));
+
+        assertThat(versionRepository.findSummaries(first.getId(), 0, 10)).hasSize(1);
     }
 
     @Test

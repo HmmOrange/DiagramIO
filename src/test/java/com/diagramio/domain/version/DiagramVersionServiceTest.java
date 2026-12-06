@@ -3,6 +3,7 @@ package com.diagramio.domain.version;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -167,19 +168,55 @@ class DiagramVersionServiceTest {
 
     @Test
     void viewerCanListVersions() {
-        DiagramVersion v = version(UUID.randomUUID(), 1, OLD_DATA);
-        when(versionRepository.findByDiagramId(diagramId)).thenReturn(List.of(v));
+        DiagramVersionSummary v = new DiagramVersionSummary(UUID.randomUUID(), 1, "note", ownerId, NOW);
+        when(versionRepository.findSummaries(diagramId, 0, 50)).thenReturn(List.of(v));
 
-        assertThat(service.listVersions(diagramId, Caller.shareToken(diagramId, ShareRole.VIEW))).containsExactly(v);
+        assertThat(service.listVersions(diagramId, Caller.shareToken(diagramId, ShareRole.VIEW), 0, 50))
+                .containsExactly(v);
         // chỉ cần biết quyền nên không đọc cả sơ đồ (kèm data)
         verify(diagramRepository, never()).findById(diagramId);
+    }
+
+    @Test
+    void listVersionsPassesPageAndSizeToTheRepository() {
+        when(versionRepository.findSummaries(diagramId, 2, 10)).thenReturn(List.of());
+
+        assertThat(service.listVersions(diagramId, Caller.user(ownerId), 2, 10)).isEmpty();
+        verify(versionRepository).findSummaries(diagramId, 2, 10);
+    }
+
+    @Test
+    void listVersionsRejectsInvalidPageOrSizeWithoutReadingHistory() {
+        Caller owner = Caller.user(ownerId);
+
+        assertThatThrownBy(() -> service.listVersions(diagramId, owner, -1, 50))
+                .isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> service.listVersions(diagramId, owner, 0, 0))
+                .isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> service.listVersions(diagramId, owner, 0, DiagramVersionService.MAX_PAGE_SIZE + 1))
+                .isInstanceOf(InvalidInputException.class);
+        verify(versionRepository, never()).findSummaries(any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void listVersionsMaxPageSizeIsAccepted() {
+        service.listVersions(diagramId, Caller.user(ownerId), 0, DiagramVersionService.MAX_PAGE_SIZE);
+
+        verify(versionRepository).findSummaries(diagramId, 0, DiagramVersionService.MAX_PAGE_SIZE);
+    }
+
+    @Test
+    void strangerIsDeniedBeforePageValidation() {
+        // quyền được kiểm tra trước: người không có quyền luôn nhận 403, không biết page/size có hợp lệ không
+        assertThatThrownBy(() -> service.listVersions(diagramId, Caller.user(UUID.randomUUID()), -1, 0))
+                .isInstanceOf(ForbiddenException.class);
     }
 
     @Test
     void strangerCannotListVersionsOfPublicDiagram() {
         diagram.setPublic(true);
 
-        assertThatThrownBy(() -> service.listVersions(diagramId, Caller.user(UUID.randomUUID())))
+        assertThatThrownBy(() -> service.listVersions(diagramId, Caller.user(UUID.randomUUID()), 0, 50))
                 .isInstanceOf(ForbiddenException.class);
     }
 

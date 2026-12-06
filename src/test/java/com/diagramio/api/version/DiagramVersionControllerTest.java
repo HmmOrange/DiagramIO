@@ -2,6 +2,7 @@ package com.diagramio.api.version;
 
 import static org.hamcrest.Matchers.endsWith;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
@@ -17,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.diagramio.config.SecurityConfig;
 import com.diagramio.domain.access.Caller;
+import com.diagramio.domain.exception.InvalidInputException;
 import com.diagramio.domain.access.ShareRole;
 import com.diagramio.domain.diagram.Diagram;
 import com.diagramio.domain.diagram.DiagramData;
@@ -27,6 +29,7 @@ import com.diagramio.domain.exception.NotFoundException;
 import com.diagramio.domain.exception.OptimisticLockConflictException;
 import com.diagramio.domain.version.DiagramVersion;
 import com.diagramio.domain.version.DiagramVersionService;
+import com.diagramio.domain.version.DiagramVersionSummary;
 import com.diagramio.domain.version.RestoreResult;
 import com.diagramio.domain.share.ShareService;
 import com.diagramio.infrastructure.security.JwtTokenProvider;
@@ -74,7 +77,7 @@ class DiagramVersionControllerTest {
         mockMvc.perform(post(base)).andExpect(status().isUnauthorized());
         mockMvc.perform(get(base + "/" + versionId)).andExpect(status().isUnauthorized());
         mockMvc.perform(post(base + "/" + versionId + "/restore")).andExpect(status().isUnauthorized());
-        verify(versionService, never()).listVersions(any(), any());
+        verify(versionService, never()).listVersions(any(), any(), anyInt(), anyInt());
     }
 
     // ---------- POST /versions ----------
@@ -161,8 +164,8 @@ class DiagramVersionControllerTest {
 
     @Test
     void listReturnsSummariesWithoutData() throws Exception {
-        when(versionService.listVersions(diagramId, Caller.user(ownerId)))
-                .thenReturn(List.of(version(UUID.randomUUID(), 2), version(versionId, 1)));
+        when(versionService.listVersions(diagramId, Caller.user(ownerId), 0, 50))
+                .thenReturn(List.of(summary(UUID.randomUUID(), 2), summary(versionId, 1)));
 
         mockMvc.perform(get(base).with(user(ownerId.toString())))
                 .andExpect(status().isOk())
@@ -170,6 +173,28 @@ class DiagramVersionControllerTest {
                 .andExpect(jsonPath("$[0].versionNumber").value(2))
                 .andExpect(jsonPath("$[1].id").value(versionId.toString()))
                 .andExpect(jsonPath("$[0].data").doesNotExist());
+    }
+
+    @Test
+    void listPassesPageAndSizeToTheService() throws Exception {
+        when(versionService.listVersions(diagramId, Caller.user(ownerId), 2, 10))
+                .thenReturn(List.of(summary(versionId, 7)));
+
+        mockMvc.perform(get(base).param("page", "2").param("size", "10").with(user(ownerId.toString())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].versionNumber").value(7));
+    }
+
+    @Test
+    void listWithInvalidPageOrSizeIs400() throws Exception {
+        when(versionService.listVersions(eq(diagramId), any(), anyInt(), anyInt()))
+                .thenThrow(new InvalidInputException("page must be non-negative and size must be between 1 and 100"));
+
+        mockMvc.perform(get(base).param("size", "0").with(user(ownerId.toString())))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get(base).param("page", "abc").with(user(ownerId.toString())))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -230,6 +255,10 @@ class DiagramVersionControllerTest {
 
         mockMvc.perform(post(base + "/" + versionId + "/restore").with(user(ownerId.toString())))
                 .andExpect(status().isConflict());
+    }
+
+    private DiagramVersionSummary summary(UUID id, int number) {
+        return new DiagramVersionSummary(id, number, "note " + number, ownerId, NOW);
     }
 
     private DiagramVersion version(UUID id, int number) {
