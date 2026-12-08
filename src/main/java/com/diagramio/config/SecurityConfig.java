@@ -2,14 +2,19 @@ package com.diagramio.config;
 
 import com.diagramio.api.dto.ErrorResponse;
 import com.diagramio.domain.share.ShareService;
+import com.diagramio.infrastructure.security.AuthRateLimitFilter;
+import com.diagramio.infrastructure.security.AuthRateLimitProperties;
+import com.diagramio.infrastructure.security.AuthRateLimiter;
 import com.diagramio.infrastructure.security.JwtAuthenticationFilter;
 import com.diagramio.infrastructure.security.JwtTokenProvider;
 import com.diagramio.infrastructure.security.ShareTokenAuthenticationFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -27,6 +32,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  * từ chối, request chưa xác thực vào endpoint cần đăng nhập sẽ nhận 401 dạng JSON.
  */
 @Configuration
+@EnableConfigurationProperties(AuthRateLimitProperties.class)
 public class SecurityConfig {
 
     private static final String[] PUBLIC_ENDPOINTS = {
@@ -42,7 +48,13 @@ public class SecurityConfig {
     };
 
     @Bean
+    public AuthRateLimiter authRateLimiter(AuthRateLimitProperties properties) {
+        return new AuthRateLimiter(properties);
+    }
+
+    @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
+                                                   AuthRateLimiter authRateLimiter,
                                                    JwtTokenProvider jwtTokenProvider,
                                                    ShareService shareService,
                                                    ObjectMapper objectMapper)
@@ -55,10 +67,26 @@ public class SecurityConfig {
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/diagrams/*").permitAll()
                         .anyRequest().authenticated())
-                .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider),
+                .addFilterBefore(new AuthRateLimitFilter(authRateLimiter, objectMapper,
+                                jsonTooManyRequestsHandler(objectMapper)),
                         UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(new JwtAuthenticationFilter(jwtTokenProvider), AuthRateLimitFilter.class)
                 .addFilterAfter(new ShareTokenAuthenticationFilter(shareService), JwtAuthenticationFilter.class);
         return http.build();
+    }
+
+    /** Trả 429 kèm header Retry-After và khung JSON ErrorResponse thống nhất. */
+    private static AuthRateLimitFilter.RejectedHandler jsonTooManyRequestsHandler(ObjectMapper objectMapper) {
+        return (request, response, retryAfterSeconds) -> {
+            HttpStatus status = HttpStatus.TOO_MANY_REQUESTS;
+            response.setStatus(status.value());
+            response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfterSeconds));
+            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+            objectMapper.writeValue(response.getOutputStream(), new ErrorResponse(Instant.now(), status.value(),
+                    status.getReasonPhrase(), "Too many authentication requests, please retry later",
+                    request.getRequestURI()));
+        };
     }
 
     /** Trả 401 cùng khung JSON với GlobalExceptionHandler. */

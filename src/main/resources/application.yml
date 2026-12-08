@@ -28,3 +28,25 @@ jwt:
   access-token-minutes: 15
   refresh-token-days: 7
 
+app:
+  security:
+    bcrypt:
+      # 0 = tự lấy theo số CPU core; hết slot sau acquire-timeout-ms trả 503 + Retry-After
+      max-concurrency: 0
+      acquire-timeout-ms: 200
+      retry-after-seconds: 1
+  rate-limit:
+    auth:
+      enabled: true
+      window-seconds: 60
+      max-buckets: 10000
+      login:
+        ip-limit: 20
+        principal-limit: 10
+      register:
+        ip-limit: 10
+        principal-limit: 5
+      refresh:
+        ip-limit: 30
+        principal-limit: 15
+

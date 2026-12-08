@@ -157,12 +157,12 @@ Thứ tự: H1 → (H2, H3, H8) → H4 → (H5, H6) → H7; H9 làm song song t�
 - [ ] Thêm response 413 vào OpenAPI.
 
 ### A5. Rate limit auth và Bulkhead cho BCrypt
-- [ ] Chọn cách làm: nginx `limit_req` ở gateway, cộng bộ đếm trong app (Bucket4j) theo IP và theo principal.
-- [ ] Áp dụng cho `/api/v1/auth/login`, `/auth/register`, `/auth/refresh-token`.
-- [ ] Trả 429 kèm header `Retry-After`, body theo `ErrorResponse`.
-- [ ] Thêm `Semaphore` trong `BCryptPasswordHasher` (số permit ≈ số core), `tryAcquire` có timeout ngắn; hết slot thì ném exception domain và map sang 503 + `Retry-After`.
-- [ ] Test: vượt ngưỡng nhận 429; khi semaphore đầy nhận 503; login hợp lệ dưới ngưỡng vẫn thành công.
-- [ ] Ghi 429/503 vào OpenAPI của các endpoint auth.
+- [x] Chọn cách làm: bộ đếm trong app (Bucket4j) theo IP và theo principal (nginx `limit_req` ở gateway làm cùng F2).
+- [x] Áp dụng cho `/api/v1/auth/login`, `/auth/register`, `/auth/refresh-token`.
+- [x] Trả 429 kèm header `Retry-After`, body theo `ErrorResponse`.
+- [x] Thêm `Semaphore` trong `BCryptPasswordHasher` (số permit ≈ số core), `tryAcquire` có timeout ngắn; hết slot thì ném exception domain và map sang 503 + `Retry-After`.
+- [x] Test: vượt ngưỡng nhận 429; khi semaphore đầy nhận 503; login hợp lệ dưới ngưỡng vẫn thành công.
+- [x] Ghi 429/503 vào OpenAPI của các endpoint auth.
 
 ### A6. Mật khẩu theo byte UTF-8
 - [ ] Tạo constraint `@MaxUtf8Bytes(value)` và validator trong `com.diagramio.api`.

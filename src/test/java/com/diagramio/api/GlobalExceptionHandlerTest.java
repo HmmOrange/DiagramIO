@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.diagramio.domain.exception.ConflictException;
 import com.diagramio.domain.exception.NotFoundException;
+import com.diagramio.domain.exception.ServiceBusyException;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
@@ -45,6 +46,11 @@ class GlobalExceptionHandlerTest {
 
         @PostMapping(value = "/json-only", consumes = MediaType.APPLICATION_JSON_VALUE)
         void jsonOnly(@RequestBody String body) {
+        }
+
+        @GetMapping("/busy")
+        void busy() {
+            throw new ServiceBusyException("Authentication service is temporarily overloaded", 3L);
         }
     }
 
@@ -96,5 +102,15 @@ class GlobalExceptionHandlerTest {
         mockMvc.perform(post("/json-only").contentType(MediaType.TEXT_PLAIN).content("x"))
                 .andExpect(status().isUnsupportedMediaType())
                 .andExpect(jsonPath("$.status").value(415));
+    }
+
+    @Test
+    void serviceBusyExceptionBecomes503WithRetryAfterHeader() throws Exception {
+        mockMvc.perform(get("/busy"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "3"))
+                .andExpect(jsonPath("$.status").value(503))
+                .andExpect(jsonPath("$.message").value("Authentication service is temporarily overloaded"))
+                .andExpect(jsonPath("$.path").value("/busy"));
     }
 }

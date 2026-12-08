@@ -8,6 +8,7 @@ import com.diagramio.domain.auth.TokenIssuer;
 import com.diagramio.domain.user.UserRepository;
 import com.diagramio.domain.user.UserService;
 import com.diagramio.infrastructure.security.JwtProperties;
+import com.diagramio.infrastructure.security.PasswordHasherProperties;
 import java.time.Clock;
 import java.time.Duration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -21,7 +22,7 @@ import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 
 /** Lắp ghép phần xác thực và tài khoản người dùng. */
 @Configuration
-@EnableConfigurationProperties(JwtProperties.class)
+@EnableConfigurationProperties({JwtProperties.class, PasswordHasherProperties.class})
 public class AuthConfig {
 
     /** Kiểm tra cấu hình JWT trước khi Spring khởi tạo DB và chạy Flyway. */

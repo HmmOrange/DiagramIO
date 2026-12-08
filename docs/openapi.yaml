@@ -56,6 +56,32 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
           description: Sai email hoặc mật khẩu
+        "429":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Vượt giới hạn tần suất gọi API xác thực
+          headers:
+            Retry-After:
+              description: Số giây tối thiểu cần chờ trước khi thử lại
+              schema:
+                type: integer
+                format: int32
+              style: simple
+        "503":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Hệ thống xác thực tạm thời quá tải (bulkhead BCrypt đầy)
+          headers:
+            Retry-After:
+              description: Số giây tối thiểu cần chờ trước khi thử lại
+              schema:
+                type: integer
+                format: int32
+              style: simple
       security: []
       summary: "Đăng nhập bằng email/mật khẩu, cấp access token và refresh token"
       tags:
@@ -117,6 +143,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
           description: "Refresh token sai, hết hạn hoặc đã dùng"
+        "429":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Vượt giới hạn tần suất gọi API xác thực
+          headers:
+            Retry-After:
+              description: Số giây tối thiểu cần chờ trước khi thử lại
+              schema:
+                type: integer
+                format: int32
+              style: simple
       security: []
       summary: Đổi refresh token lấy cặp token mới (token cũ bị thu hồi)
       tags:
@@ -150,6 +189,32 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
           description: Email hoặc username đã tồn tại
+        "429":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Vượt giới hạn tần suất gọi API xác thực
+          headers:
+            Retry-After:
+              description: Số giây tối thiểu cần chờ trước khi thử lại
+              schema:
+                type: integer
+                format: int32
+              style: simple
+        "503":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Hệ thống xác thực tạm thời quá tải (bulkhead BCrypt đầy)
+          headers:
+            Retry-After:
+              description: Số giây tối thiểu cần chờ trước khi thử lại
+              schema:
+                type: integer
+                format: int32
+              style: simple
       security: []
       summary: Đăng ký tài khoản mới
       tags:
@@ -946,6 +1011,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
           description: Chưa đăng nhập (chỉ cầm token chia sẻ là chưa đủ)
+        "503":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Hệ thống xác thực tạm thời quá tải (bulkhead BCrypt đầy)
+          headers:
+            Retry-After:
+              description: Số giây tối thiểu cần chờ trước khi thử lại
+              schema:
+                type: integer
+                format: int32
+              style: simple
       security:
       - bearerAuth: []
       summary: Đổi mật khẩu (yêu cầu mật khẩu cũ)

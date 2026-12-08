@@ -32,7 +32,8 @@ import org.testcontainers.containers.PostgreSQLContainer;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
-@TestPropertySource("classpath:/jwt-test.properties")
+@TestPropertySource(locations = "classpath:/jwt-test.properties",
+        properties = "app.rate-limit.auth.enabled=false")
 public abstract class E2eTestBase {
 
     @ServiceConnection

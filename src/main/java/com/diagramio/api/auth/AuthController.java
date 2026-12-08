@@ -10,6 +10,7 @@ import com.diagramio.api.user.dto.UserResponse;
 import com.diagramio.config.OpenApiConfig;
 import com.diagramio.domain.auth.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -45,6 +46,14 @@ public class AuthController {
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "Email hoặc username đã tồn tại",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "429", description = "Vượt giới hạn tần suất gọi API xác thực",
+            headers = @Header(name = "Retry-After", description = "Số giây tối thiểu cần chờ trước khi thử lại",
+                    schema = @Schema(implementation = Integer.class)),
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "503", description = "Hệ thống xác thực tạm thời quá tải (bulkhead BCrypt đầy)",
+            headers = @Header(name = "Retry-After", description = "Số giây tối thiểu cần chờ trước khi thử lại",
+                    schema = @Schema(implementation = Integer.class)),
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public UserResponse register(@Valid @RequestBody RegisterRequest request) {
         return UserResponse.from(authService.register(request.username(), request.email(), request.password()));
     }
@@ -57,6 +66,14 @@ public class AuthController {
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "401", description = "Sai email hoặc mật khẩu",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "429", description = "Vượt giới hạn tần suất gọi API xác thực",
+            headers = @Header(name = "Retry-After", description = "Số giây tối thiểu cần chờ trước khi thử lại",
+                    schema = @Schema(implementation = Integer.class)),
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "503", description = "Hệ thống xác thực tạm thời quá tải (bulkhead BCrypt đầy)",
+            headers = @Header(name = "Retry-After", description = "Số giây tối thiểu cần chờ trước khi thử lại",
+                    schema = @Schema(implementation = Integer.class)),
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public TokenResponse login(@Valid @RequestBody LoginRequest request) {
         return TokenResponse.from(authService.login(request.email(), request.password()));
     }
@@ -68,6 +85,10 @@ public class AuthController {
     @ApiResponse(responseCode = "400", description = "Thiếu refresh token",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "401", description = "Refresh token sai, hết hạn hoặc đã dùng",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "429", description = "Vượt giới hạn tần suất gọi API xác thực",
+            headers = @Header(name = "Retry-After", description = "Số giây tối thiểu cần chờ trước khi thử lại",
+                    schema = @Schema(implementation = Integer.class)),
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public TokenResponse refreshToken(@Valid @RequestBody RefreshTokenRequest request) {
         return TokenResponse.from(authService.refresh(request.refreshToken()));

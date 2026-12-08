@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -15,6 +16,7 @@ import com.diagramio.domain.access.ShareRole;
 import com.diagramio.domain.auth.AuthService;
 import com.diagramio.domain.auth.AuthTokens;
 import com.diagramio.domain.exception.ConflictException;
+import com.diagramio.domain.exception.ServiceBusyException;
 import com.diagramio.domain.exception.UnauthorizedException;
 import com.diagramio.domain.user.User;
 import com.diagramio.domain.share.ShareService;
@@ -135,6 +137,18 @@ class AuthControllerTest {
     void loginRejectsBlankPassword() throws Exception {
         mockMvc.perform(json(post("/api/v1/auth/login"), "{\"email\":\"uet@gmail.com\",\"password\":\"\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void loginReturns503WithRetryAfterWhenBulkheadOverloaded() throws Exception {
+        when(authService.login(any(), any()))
+                .thenThrow(new ServiceBusyException("Authentication service is temporarily overloaded", 2L));
+
+        mockMvc.perform(json(post("/api/v1/auth/login"), "{\"email\":\"busy@gmail.com\",\"password\":\"secret123\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "2"))
+                .andExpect(jsonPath("$.status").value(503))
+                .andExpect(jsonPath("$.message").value("Authentication service is temporarily overloaded"));
     }
 
     // ---- refresh-token ----

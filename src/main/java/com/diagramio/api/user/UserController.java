@@ -7,6 +7,7 @@ import com.diagramio.api.user.dto.UserResponse;
 import com.diagramio.config.OpenApiConfig;
 import com.diagramio.domain.user.UserService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -50,6 +51,10 @@ public class UserController {
     @ApiResponse(responseCode = "400", description = "Mật khẩu cũ sai hoặc mật khẩu mới ngoài 8-72 ký tự",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "401", description = "Chưa đăng nhập (chỉ cầm token chia sẻ là chưa đủ)",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "503", description = "Hệ thống xác thực tạm thời quá tải (bulkhead BCrypt đầy)",
+            headers = @Header(name = "Retry-After", description = "Số giây tối thiểu cần chờ trước khi thử lại",
+                    schema = @Schema(implementation = Integer.class)),
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public void changePassword(@CurrentUser UUID userId,
                                @Valid @RequestBody ChangePasswordRequest request) {
