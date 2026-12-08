@@ -3,13 +3,15 @@ package com.diagramio.infrastructure.version;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface DiagramVersionJpaRepository extends JpaRepository<DiagramVersionEntity, UUID> {
 
-    List<DiagramVersionEntity> findByDiagramIdOrderByVersionNumberDesc(UUID diagramId);
+    /** Chỉ SELECT các cột tóm tắt (không có data); thứ tự và trang do Pageable quy định. */
+    List<DiagramVersionSummaryRow> findByDiagramId(UUID diagramId, Pageable pageable);
 
     Optional<DiagramVersionEntity> findByIdAndDiagramId(UUID id, UUID diagramId);
 

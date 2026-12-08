@@ -1,10 +1,9 @@
 package com.diagramio.domain.access;
 
-import com.diagramio.domain.diagram.Diagram;
-
 /**
  * Các mức quyền trên một sơ đồ, mỗi mức ứng với một luật trong {@link Caller}.
- * Service gọi {@link DiagramAccess#require} với mức cần thiết thay vì tự kiểm tra.
+ * Service gọi {@link DiagramAccess#require} (cần cả sơ đồ) hoặc {@link DiagramAccess#requireAccess}
+ * (chỉ cần quyền) với mức cần thiết thay vì tự kiểm tra.
  */
 public enum Permission {
     /** Xem nội dung: sơ đồ công khai, owner, hoặc link view/edit. */
@@ -22,7 +21,7 @@ public enum Permission {
         this.deniedMessage = deniedMessage;
     }
 
-    public boolean isGrantedTo(Caller caller, Diagram diagram) {
+    public boolean isGrantedTo(Caller caller, DiagramAccessInfo diagram) {
         return switch (this) {
             case VIEW -> caller.canView(diagram);
             case VIEW_HISTORY -> caller.canViewHistory(diagram);

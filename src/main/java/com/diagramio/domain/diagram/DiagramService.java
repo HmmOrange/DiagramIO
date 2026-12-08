@@ -1,12 +1,12 @@
 package com.diagramio.domain.diagram;
 
+import com.diagramio.domain.PageResult;
 import com.diagramio.domain.access.Caller;
 import com.diagramio.domain.access.DiagramAccess;
 import com.diagramio.domain.access.Permission;
 import com.diagramio.domain.exception.InvalidInputException;
 import com.diagramio.domain.exception.OptimisticLockConflictException;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 /** Domain rules for diagram management. This class intentionally has no framework dependency. */
@@ -58,14 +58,14 @@ public class DiagramService {
         Instant now = Instant.now();
         current.updateMetadata(title, diagramType, caller.userId(), now);
         current.replaceContent(data, caller.userId(), now);
-        if (isPublic != null && Permission.MANAGE.isGrantedTo(caller, current)) {
+        if (isPublic != null && Permission.MANAGE.isGrantedTo(caller, current.accessInfo())) {
             current.setPublic(isPublic);
         }
         return repository.save(current);
     }
 
     public void deleteDiagram(UUID id, Caller caller) {
-        access.require(id, caller, Permission.MANAGE);
+        access.requireAccess(id, caller, Permission.MANAGE);
         repository.deleteById(id);
     }
 
@@ -74,23 +74,15 @@ public class DiagramService {
     }
 
     /** diagramType null = mọi loại. */
-    public List<Diagram> getDiagramsByOwner(UUID ownerId, DiagramType diagramType, String title,
-                                            int page, int size) {
+    public PageResult<DiagramSummary> getDiagramsByOwner(UUID ownerId, DiagramType diagramType, String title,
+                                                         int page, int size) {
         validatePage(page, size);
         return repository.findByOwnerId(ownerId, diagramType, normalizeFilter(title), page, size);
     }
 
-    public long countDiagramsByOwner(UUID ownerId, DiagramType diagramType, String title) {
-        return repository.countByOwnerId(ownerId, diagramType, normalizeFilter(title));
-    }
-
-    public List<Diagram> getPublicDiagrams(int page, int size) {
+    public PageResult<DiagramSummary> getPublicDiagrams(int page, int size) {
         validatePage(page, size);
         return repository.findPublicDiagrams(page, size);
-    }
-
-    public long countPublicDiagrams() {
-        return repository.countPublicDiagrams();
     }
 
     private void checkVersion(UUID id, Integer requestedVersion, Integer currentVersion) {

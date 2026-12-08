@@ -1,5 +1,6 @@
 package com.diagramio.domain.diagram;
 
+import com.diagramio.domain.access.DiagramAccessInfo;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -36,6 +37,11 @@ public class Diagram {
 
     public boolean isOwner(UUID userId) {
         return ownerId != null && ownerId.equals(userId);
+    }
+
+    /** Phần dùng để kiểm tra quyền, không kèm data. */
+    public DiagramAccessInfo accessInfo() {
+        return new DiagramAccessInfo(id, ownerId, isPublic);
     }
 
     /**

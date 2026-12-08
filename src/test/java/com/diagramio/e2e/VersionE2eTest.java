@@ -209,6 +209,50 @@ class VersionE2eTest extends E2eTestBase {
     }
 
     @Test
+    void listVersionsPagesNewestFirstAndDefaultsToAll() {
+        Actor a = registerAndLogin();
+        String id = createDiagramId(a);
+        for (String note : List.of("v1", "v2", "v3", "v4", "v5")) {
+            createVersion(a, id, note);
+        }
+
+        Res first = get(versions(id) + "?page=0&size=2").bearer(a.accessToken()).send();
+        Res second = get(versions(id) + "?page=1&size=2").bearer(a.accessToken()).send();
+        Res last = get(versions(id) + "?page=2&size=2").bearer(a.accessToken()).send();
+        Res beyond = get(versions(id) + "?page=3&size=2").bearer(a.accessToken()).send();
+
+        assertStatus(first, 200);
+        assertThat(items(first.json()).stream().map(n -> n.path("note").asText()).toList())
+                .containsExactly("v5", "v4");
+        assertThat(items(second.json()).stream().map(n -> n.path("note").asText()).toList())
+                .containsExactly("v3", "v2");
+        assertThat(items(last.json()).stream().map(n -> n.path("note").asText()).toList()).containsExactly("v1");
+        assertStatus(beyond, 200);
+        assertThat(items(beyond.json())).isEmpty();
+        assertThat(items(get(versions(id)).bearer(a.accessToken()).send().json())).hasSize(5);
+    }
+
+    @Test
+    void listVersionsRejectsInvalidPageOrSizeWith400() {
+        Actor a = registerAndLogin();
+        String id = createDiagramId(a);
+
+        assertStatus(get(versions(id) + "?size=0").bearer(a.accessToken()).send(), 400);
+        assertStatus(get(versions(id) + "?size=101").bearer(a.accessToken()).send(), 400);
+        assertStatus(get(versions(id) + "?page=-1").bearer(a.accessToken()).send(), 400);
+        assertStatus(get(versions(id) + "?page=abc").bearer(a.accessToken()).send(), 400);
+    }
+
+    @Test
+    void listVersionsWithBadPageStillDeniesStrangerFirst() {
+        Actor owner = registerAndLogin();
+        Actor stranger = registerAndLogin();
+        String id = createDiagramId(owner);
+
+        assertStatus(get(versions(id) + "?size=0").bearer(stranger.accessToken()).send(), 403);
+    }
+
+    @Test
     void listVersionsViewShareTokenReturns200() {
         Actor a = registerAndLogin();
         String id = createDiagramId(a);

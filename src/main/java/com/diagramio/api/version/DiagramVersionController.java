@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
@@ -45,10 +46,17 @@ public class DiagramVersionController {
 
     @GetMapping
     @Operation(summary = "Danh sách phiên bản đã lưu (mới nhất trước)",
-            description = "Owner hoặc người có link chia sẻ view/edit.")
+            description = "Owner hoặc người có link chia sẻ view/edit. Phân trang tùy chọn: mặc định 50 phiên bản "
+                    + "mới nhất, size tối đa 100. Không kèm data.")
     @ApiResponse(responseCode = "200", description = "Danh sách phiên bản")
-    public List<DiagramVersionSummaryResponse> list(@PathVariable("id") UUID diagramId, Caller caller) {
-        return versionService.listVersions(diagramId, caller).stream()
+    @ApiResponse(responseCode = "400", description = "page âm hoặc size ngoài khoảng 1-100",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    public List<DiagramVersionSummaryResponse> list(
+            @PathVariable("id") UUID diagramId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
+            Caller caller) {
+        return versionService.listVersions(diagramId, caller, page, size).stream()
                 .map(DiagramVersionSummaryResponse::from)
                 .toList();
     }

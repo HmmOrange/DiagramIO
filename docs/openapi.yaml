@@ -636,7 +636,8 @@ paths:
       - Diagram Sharing
   /api/v1/diagrams/{id}/versions:
     get:
-      description: Owner hoặc người có link chia sẻ view/edit.
+      description: "Owner hoặc người có link chia sẻ view/edit. Phân trang tùy chọ\
+        n: mặc định 50 phiên bản mới nhất, size tối đa 100. Không kèm data."
       operationId: list
       parameters:
       - in: path
@@ -645,6 +646,20 @@ paths:
         schema:
           type: string
           format: uuid
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
       responses:
         "200":
           content:
@@ -654,6 +669,12 @@ paths:
                 items:
                   $ref: "#/components/schemas/DiagramVersionSummaryResponse"
           description: Danh sách phiên bản
+        "400":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: page âm hoặc size ngoài khoảng 1-100
         "401":
           content:
             '*/*':

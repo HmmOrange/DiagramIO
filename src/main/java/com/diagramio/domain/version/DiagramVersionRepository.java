@@ -16,8 +16,8 @@ public interface DiagramVersionRepository {
     /** Thêm snapshot mới; ném ConflictException nếu versionNumber đã tồn tại cho sơ đồ. */
     DiagramVersion save(DiagramVersion version);
 
-    /** Các snapshot của sơ đồ, mới nhất trước. */
-    List<DiagramVersion> findByDiagramId(UUID diagramId);
+    /** Một trang các snapshot của sơ đồ, mới nhất trước, không đọc data. page tính từ 0. */
+    List<DiagramVersionSummary> findSummaries(UUID diagramId, int page, int size);
 
     Optional<DiagramVersion> findByIdAndDiagramId(UUID id, UUID diagramId);
 

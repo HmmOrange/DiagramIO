@@ -22,6 +22,7 @@ import java.util.UUID;
 public class DiagramVersionService {
 
     public static final int MAX_NOTE_LENGTH = 255;
+    public static final int MAX_PAGE_SIZE = 100;
 
     private final DiagramRepository diagramRepository;
     private final DiagramAccess access;
@@ -40,13 +41,18 @@ public class DiagramVersionService {
         this.clock = clock;
     }
 
-    public List<DiagramVersion> listVersions(UUID diagramId, Caller caller) {
-        access.require(diagramId, caller, Permission.VIEW_HISTORY);
-        return versionRepository.findByDiagramId(diagramId);
+    /** Một trang lịch sử, mới nhất trước, không kèm data. Kiểm tra quyền trước rồi mới kiểm tra page/size. */
+    public List<DiagramVersionSummary> listVersions(UUID diagramId, Caller caller, int page, int size) {
+        access.requireAccess(diagramId, caller, Permission.VIEW_HISTORY);
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new InvalidInputException(
+                    "page must be non-negative and size must be between 1 and " + MAX_PAGE_SIZE);
+        }
+        return versionRepository.findSummaries(diagramId, page, size);
     }
 
     public DiagramVersion getVersion(UUID diagramId, UUID versionId, Caller caller) {
-        access.require(diagramId, caller, Permission.VIEW_HISTORY);
+        access.requireAccess(diagramId, caller, Permission.VIEW_HISTORY);
         return findVersion(diagramId, versionId);
     }
 

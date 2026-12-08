@@ -1,15 +1,18 @@
 package com.diagramio.infrastructure.diagram;
 
+import com.diagramio.domain.PageResult;
+import com.diagramio.domain.access.DiagramAccessInfo;
 import com.diagramio.domain.diagram.Diagram;
 import com.diagramio.domain.diagram.DiagramRepository;
+import com.diagramio.domain.diagram.DiagramSummary;
 import com.diagramio.domain.diagram.DiagramType;
 import com.diagramio.domain.exception.OptimisticLockConflictException;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -43,27 +46,20 @@ public class DiagramRepositoryAdapter implements DiagramRepository {
     }
 
     @Override
-    public List<Diagram> findByOwnerId(UUID ownerId, DiagramType diagramType, String title, int page, int size) {
-        return findPage(ownerId, diagramType, title, PageRequest.of(page, size))
-                .map(mapper::toDomain)
-                .getContent();
+    public Optional<DiagramAccessInfo> findAccessInfo(UUID id) {
+        return repository.findAccessById(id)
+                .map(row -> new DiagramAccessInfo(row.id(), row.ownerId(), row.isPublic()));
     }
 
     @Override
-    public long countByOwnerId(UUID ownerId, DiagramType diagramType, String title) {
-        return findPage(ownerId, diagramType, title, PageRequest.of(0, 1)).getTotalElements();
+    public PageResult<DiagramSummary> findByOwnerId(UUID ownerId, DiagramType diagramType, String title,
+                                                    int page, int size) {
+        return toResult(findPage(ownerId, diagramType, title, newestFirst(page, size)), page, size);
     }
 
     @Override
-    public List<Diagram> findPublicDiagrams(int page, int size) {
-        return repository.findByIsPublicTrue(PageRequest.of(page, size))
-                .map(mapper::toDomain)
-                .getContent();
-    }
-
-    @Override
-    public long countPublicDiagrams() {
-        return repository.findByIsPublicTrue(PageRequest.of(0, 1)).getTotalElements();
+    public PageResult<DiagramSummary> findPublicDiagrams(int page, int size) {
+        return toResult(repository.findByIsPublicTrue(newestFirst(page, size)), page, size);
     }
 
     @Override
@@ -71,7 +67,17 @@ public class DiagramRepositoryAdapter implements DiagramRepository {
         repository.deleteById(id);
     }
 
-    private Page<DiagramEntity> findPage(
+    /** Có sắp xếp cố định (id phá hòa) nên các trang liên tiếp không lặp hay sót dòng. */
+    private static PageRequest newestFirst(int page, int size) {
+        return PageRequest.of(page, size, Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.asc("id")));
+    }
+
+    private PageResult<DiagramSummary> toResult(Page<DiagramSummaryRow> result, int page, int size) {
+        return new PageResult<>(result.getContent().stream().map(mapper::toSummary).toList(), page, size,
+                result.getTotalElements());
+    }
+
+    private Page<DiagramSummaryRow> findPage(
             UUID ownerId, DiagramType diagramType, String title, PageRequest pageRequest) {
         boolean hasDiagramType = diagramType != null;
         boolean hasTitle = title != null && !title.isBlank();
