@@ -143,7 +143,7 @@ Thứ tự: H1 → (H2, H3, H8) → H4 → (H5, H6) → H7; H9 làm song song t�
 
 ### H9. CI và test cho frontend (song song từ H2)
 - [x] Thêm job `web` vào [.github/workflows/ci.yml](.github/workflows/ci.yml): Node LTS, cache npm, lint, typecheck, Vitest, build.
-- [ ] Bước sinh lại client từ OpenAPI và `git diff --exit-code` (bật sau E1).
+- [x] Sinh lại kiểu client từ OpenAPI và kiểm tra `git diff --exit-code`. Đã xác nhận bước này và Playwright trên Compose đều đạt trong [job web](https://github.com/HmmOrange/DiagramIO/actions/runs/48800378077/job/150036676596) tại `c8249c8`.
 - [x] Thêm test Playwright chạy trên CI với API giả lập: chỉnh sửa trong lúc lưu và xử lý xung đột 409.
 - [x] Playwright E2E chạy trên Docker Compose: đăng nhập/refresh, tạo và lưu sơ đồ, 409 xung đột, mở link chia sẻ view/edit, link đã thu hồi, restore phiên bản. Đã xác nhận [job web](https://github.com/HmmOrange/DiagramIO/actions/runs/48789567617/job/149998732458) chạy thành công trên `53623d8`.
 
