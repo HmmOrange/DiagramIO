@@ -120,8 +120,8 @@ Thứ tự: H1 → (H2, H3, H8) → H4 → (H5, H6) → H7; H9 làm song song t�
 - [ ] Kiểu cạnh cho quan hệ UML và cardinality ERD.
 - [x] Kiểm tra kích thước JSON (≤ 2 MB) trước khi gửi để báo lỗi sớm.
 - [x] Giữ trường JSON mở rộng ở cấp sơ đồ, node và edge, cùng tọa độ thập phân khi canvas đọc rồi ghi lại. Chỉ ghi đè các trường đã sửa.
-- [ ] Test: chuyển state editor ↔ `{ "nodes": [], "edges": [] }` không mất dữ liệu; sơ đồ mới tạo mở được.
-  - Vitest đã kiểm tra chuyển đổi sơ đồ trống, giữ trường mở rộng khi sửa node và giữ dữ liệu còn lại khi xóa cạnh. Ca mở sơ đồ mới qua API thật nằm trong smoke test Compose, còn chờ xác nhận chạy.
+- [x] Test: chuyển state editor ↔ `{ "nodes": [], "edges": [] }` không mất dữ liệu; sơ đồ mới tạo mở được.
+  - Vitest kiểm tra chuyển đổi sơ đồ trống, sửa node và xóa cạnh. Smoke test Compose của H9 xác nhận tạo và mở sơ đồ mới qua API thật.
 
 ### H6. Lưu sơ đồ và xử lý xung đột (sau B3)
 - [x] Nút lưu tay; hiển thị trạng thái "đang lưu / đã lưu / lỗi".
@@ -146,8 +146,7 @@ Thứ tự: H1 → (H2, H3, H8) → H4 → (H5, H6) → H7; H9 làm song song t�
 - [x] Thêm job `web` vào [.github/workflows/ci.yml](.github/workflows/ci.yml): Node LTS, cache npm, lint, typecheck, Vitest, build.
 - [ ] Bước sinh lại client từ OpenAPI và `git diff --exit-code` (bật sau E1).
 - [x] Thêm test Playwright chạy trên CI với API giả lập: chỉnh sửa trong lúc lưu và xử lý xung đột 409.
-- [ ] Playwright e2e chạy trên compose: đăng nhập/refresh, tạo và lưu sơ đồ, 409 xung đột, mở link chia sẻ view/edit, link đã thu hồi, restore phiên bản.
-  - Đã viết smoke test và cấu hình job `web` khởi động Compose để chạy. Cần xác nhận lượt chạy với Docker thật trước khi tick mục này.
+- [x] Playwright E2E chạy trên Docker Compose: đăng nhập/refresh, tạo và lưu sơ đồ, 409 xung đột, mở link chia sẻ view/edit, link đã thu hồi, restore phiên bản. Đã xác nhận [job web](https://github.com/HmmOrange/DiagramIO/actions/runs/48789567617/job/149998732458) chạy thành công trên `53623d8`.
 
 ---
 
