@@ -78,3 +78,57 @@ jobs:
           name: surefire-reports
           path: target/surefire-reports/
           retention-days: 7
+
+  web:
+    name: Frontend checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser regression tests
+        run: npm run test:e2e
+
+      - name: Run browser tests against Compose
+        working-directory: .
+        shell: bash
+        run: |
+          JWT_SECRET="$(openssl rand -hex 32)"
+          POSTGRES_PASSWORD="$(openssl rand -hex 16)"
+          export JWT_SECRET POSTGRES_PASSWORD
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          trap 'docker compose -p diagramio-web-ci down --volumes' EXIT
+          if ! docker compose -p diagramio-web-ci up --build --wait --wait-timeout 120 \
+            || ! npm --prefix web run test:e2e:compose; then
+            docker compose -p diagramio-web-ci logs --tail 100
+            exit 1
+          fi
+
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: web/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

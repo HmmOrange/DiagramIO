@@ -28,8 +28,25 @@ The Vite dev server forwards every `/api` request to `http://127.0.0.1:8080` (se
 | `npm run preview` | Serve the built `dist/` locally (uses the same `/api` proxy) |
 | `npm run lint` | Run ESLint |
 | `npm run typecheck` | Run the TypeScript compiler without emitting files |
+| `npm test` | Run Vitest and Testing Library tests |
+| `npm run test:e2e` | Run Chromium regressions with API responses supplied by the tests |
+| `npm run test:e2e:compose` | Run the browser smoke test against a running API and PostgreSQL |
 
-Run `npm run lint` and `npm run build` before opening a pull request.
+## Run tests
+
+```bash
+cd web
+npm ci
+npm test
+npx playwright install chromium
+npm run test:e2e
+```
+
+Playwright starts Vite on port 4173. The Vitest suite and `test:e2e` run without a backend. They cover JSON round trips, token refresh, history paging, overlapping edits during saves and conflicts.
+
+If Windows policy blocks Playwright from stopping its server, run `npm run dev -- --host 127.0.0.1 --port 4173 --strictPort` in a separate terminal. Set `PLAYWRIGHT_REUSE_SERVER=1` in the test terminal (`$env:PLAYWRIGHT_REUSE_SERVER = '1'` in PowerShell), then run the tests and stop Vite manually.
+
+To run `test:e2e:compose`, first start the backend on port 8080 using Docker Compose and a disposable local database. The smoke test registers a test account and creates a diagram. It verifies login and refresh, saving, view and edit links, revocation, conflicts and restore. The `web` GitHub Actions job starts its own Compose database for this test and removes it afterwards.
 
 ## Deploying the build
 

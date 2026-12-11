@@ -85,8 +85,9 @@ Thứ tự: H1 → (H2, H3, H8) → H4 → (H5, H6) → H7; H9 làm song song t�
 - [ ] Thêm TanStack Query.
 - [ ] Thêm Tailwind và shadcn/ui cho form, hộp thoại.
 - [x] Thêm ESLint; script `lint`, `typecheck`, `build` trong `package.json`.
-- [ ] Thêm Prettier và script `test` trong `package.json`.
-- [ ] Cài Vitest + Testing Library cho unit test, Playwright cho e2e.
+- [ ] Thêm Prettier.
+- [x] Thêm script `test` trong `package.json`.
+- [x] Cài Vitest + Testing Library cho unit test, Playwright cho e2e.
 - [x] Ghi lệnh cài và chạy frontend vào `web/README.md`.
 
 ### H3. Client API sinh từ OpenAPI
@@ -120,7 +121,7 @@ Thứ tự: H1 → (H2, H3, H8) → H4 → (H5, H6) → H7; H9 làm song song t�
 - [x] Kiểm tra kích thước JSON (≤ 2 MB) trước khi gửi để báo lỗi sớm.
 - [x] Giữ trường JSON mở rộng ở cấp sơ đồ, node và edge, cùng tọa độ thập phân khi canvas đọc rồi ghi lại. Chỉ ghi đè các trường đã sửa.
 - [ ] Test: chuyển state editor ↔ `{ "nodes": [], "edges": [] }` không mất dữ liệu; sơ đồ mới tạo mở được.
-  - Đã kiểm tra trên trình duyệt với API giả lập rằng đổi tên giữ nguyên JSON, sửa node giữ trường mở rộng và xóa cạnh không làm mất dữ liệu ngoài phần đã xóa. Bộ test frontend và ca mở sơ đồ mới vẫn cần bổ sung.
+  - Vitest đã kiểm tra chuyển đổi sơ đồ trống, giữ trường mở rộng khi sửa node và giữ dữ liệu còn lại khi xóa cạnh. Ca mở sơ đồ mới qua API thật nằm trong smoke test Compose, còn chờ xác nhận chạy.
 
 ### H6. Lưu sơ đồ và xử lý xung đột (sau B3)
 - [x] Nút lưu tay; hiển thị trạng thái "đang lưu / đã lưu / lỗi".
@@ -142,9 +143,11 @@ Thứ tự: H1 → (H2, H3, H8) → H4 → (H5, H6) → H7; H9 làm song song t�
 - [ ] Test: viewer không thấy nút sửa/chia sẻ; editor không thấy hộp thoại chia sẻ.
 
 ### H9. CI và test cho frontend (song song từ H2)
-- [ ] Thêm job `web` vào [.github/workflows/ci.yml](.github/workflows/ci.yml): Node LTS, cache npm, lint, typecheck, Vitest, build.
+- [x] Thêm job `web` vào [.github/workflows/ci.yml](.github/workflows/ci.yml): Node LTS, cache npm, lint, typecheck, Vitest, build.
 - [ ] Bước sinh lại client từ OpenAPI và `git diff --exit-code` (bật sau E1).
+- [x] Thêm test Playwright chạy trên CI với API giả lập: chỉnh sửa trong lúc lưu và xử lý xung đột 409.
 - [ ] Playwright e2e chạy trên compose: đăng nhập/refresh, tạo và lưu sơ đồ, 409 xung đột, mở link chia sẻ view/edit, link đã thu hồi, restore phiên bản.
+  - Đã viết smoke test và cấu hình job `web` khởi động Compose để chạy. Cần xác nhận lượt chạy với Docker thật trước khi tick mục này.
 
 ---
 
