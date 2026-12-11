@@ -99,6 +99,7 @@ jobs:
       - run: npm ci
       - name: Check generated frontend API types
         run: |
+          git ls-files --error-unmatch -- src/api/schema.d.ts
           npm run gen:api
           git diff --exit-code -- src/api/schema.d.ts
       - run: npm run lint
