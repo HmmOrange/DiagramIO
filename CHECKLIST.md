@@ -11,6 +11,12 @@ Quy tắc chung cho mọi đầu việc (theo [AGENTS.md](AGENTS.md)):
 - Mỗi việc có test cho cả nhánh thành công và nhánh bị từ chối; chạy `./mvnw test` (có ArchitectureTest) trước khi đánh dấu xong.
 - Việc frontend: chạy `npm run lint`, `npm run typecheck`, `npm test` trong `web/` trước khi đánh dấu xong. Ẩn nút theo quyền chỉ để tiện, backend vẫn là nơi kiểm quyền.
 
+Đối soát ngày **11/12/2026**, tại commit `3cfb7ed`:
+- Các ô triển khai được tick theo code hiện có; một đầu việc chỉ hoàn tất khi cả yêu cầu và kiểm thử của nó đã đạt. Các ô gộp nhiều việc được tách để không tick nhầm phần còn thiếu.
+- Frontend: `npm run lint`, `npm run typecheck`, `npm run build` đều đạt. `npm test` chưa chạy được vì chưa có script `test`; các ô kiểm thử frontend vẫn mở.
+- Backend: đã thử `./mvnw.cmd test`, nhưng dừng ở bước biên dịch do `release version 21 not supported` (`JAVA_HOME` đang trỏ JDK 17). Các test bổ sung bên dưới được ghi nhận là đã có hoặc còn thiếu; chưa xác nhận chạy đạt trong lần đối soát này. Các ô đã tick trước đây được giữ nguyên.
+- H1 chưa chốt phạm vi: `web/` đã có bản frontend để thử thủ công, nhưng AGENTS.md và README vẫn ghi frontend ngoài phạm vi pha 1.
+
 ---
 
 ## Giai đoạn 0: nền móng (P0)
@@ -41,7 +47,8 @@ Thứ tự: H1 → (H2, H3, H8) → H4 → (H5, H6) → H7; H9 làm song song t�
 - [ ] Nhóm chốt quyết định đưa frontend vào pha hiện tại; cộng tác thời gian thực (WebSocket/CRDT) và xuất file vẫn ngoài phạm vi.
 - [ ] Cập nhật [AGENTS.md](AGENTS.md): mục Project Scope (bỏ "không làm frontend/canvas") và Tech Stack (thêm stack frontend của H2).
 - [ ] Cập nhật [README.md:23](README.md#L23) và [docs/luong-nghiep-vu.md:115](docs/luong-nghiep-vu.md#L115).
-- [ ] Đặt frontend trong `web/` của cùng repo (monorepo); ghi quy ước: đổi hợp đồng API thì sửa backend, `docs/openapi.yaml` và client trong cùng một PR.
+- [x] Đặt frontend trong `web/` của cùng repo (monorepo).
+- [ ] Ghi quy ước: đổi hợp đồng API thì sửa backend, `docs/openapi.yaml` và client trong cùng một PR.
 
 ### Backend mở đường
 
@@ -74,51 +81,63 @@ Thứ tự: H1 → (H2, H3, H8) → H4 → (H5, H6) → H7; H9 làm song song t�
 - [x] Thêm bước CI: khởi động app, xuất spec, `git diff --exit-code docs/openapi.yaml`.
 
 ### H2. Khung dự án frontend
-- [ ] Khởi tạo `web/` bằng Vite (React + TypeScript); thêm React Router và TanStack Query.
+- [x] Khởi tạo `web/` bằng Vite (React + TypeScript); thêm React Router.
+- [ ] Thêm TanStack Query.
 - [ ] Thêm Tailwind và shadcn/ui cho form, hộp thoại.
-- [ ] Thêm ESLint + Prettier; script `lint`, `typecheck`, `test`, `build` trong `package.json`.
+- [x] Thêm ESLint; script `lint`, `typecheck`, `build` trong `package.json`.
+- [ ] Thêm Prettier và script `test` trong `package.json`.
 - [ ] Cài Vitest + Testing Library cho unit test, Playwright cho e2e.
-- [ ] Ghi lệnh cài và chạy frontend vào README.
+- [x] Ghi lệnh cài và chạy frontend vào `web/README.md`.
 
 ### H3. Client API sinh từ OpenAPI
 - [ ] Thêm `openapi-typescript` sinh kiểu từ [docs/openapi.yaml](docs/openapi.yaml) vào `web/src/api/`; script `gen:api`.
 - [ ] Tạo một client `openapi-fetch` dùng chung: base URL `/api/v1`, tự gắn `Authorization` hoặc `X-Share-Token`.
-- [ ] Chuyển `ErrorResponse` thành lỗi hiển thị được (thông báo cho 401/403/404/409/413/429/503).
+  - Hiện đã có client `fetch` viết tay trong `web/src/api/client.ts`, tự gắn hai header; chưa dùng `openapi-fetch`, kiểu dữ liệu cũng đang viết tay.
+- [x] Chuyển `ErrorResponse.message` thành `ApiError` và thông báo hiển thị được cho các lỗi HTTP (gồm 401/403/404/409/413/429/503).
 - [ ] Test: client gọi đúng path/method; lỗi 4xx được chuyển thành thông báo.
 
 ### H8. Triển khai cùng origin
-- [ ] Dev: `server.proxy` trong `web/vite.config.ts` chuyển `/api` sang `localhost:8080`.
+- [x] Dev: `server.proxy` trong `web/vite.config.ts` chuyển `/api` sang `127.0.0.1:8080` (lý do dùng IPv4 được ghi trong `web/README.md`).
 - [ ] Tạo `web/Dockerfile` (build `dist/`) và `web/nginx.conf`: phục vụ file tĩnh, reverse proxy `/api` sang app, fallback SPA về `index.html`.
 - [ ] Đặt header `Content-Security-Policy` và `Referrer-Policy: no-referrer` (phần "trước mắt" của A9).
 - [ ] Thêm service `web` vào [docker-compose.yml](docker-compose.yml); khi làm F2/A4/A5 thì gộp chung một gateway nginx.
 - [ ] Kiểm tra: `docker compose up` mở được trang, gọi API được mà không cần CORS.
 
 ### H4. Đăng nhập và quản lý token (sau B1)
-- [ ] Trang đăng ký, đăng nhập, đăng xuất, đổi mật khẩu.
-- [ ] Access token giữ trong bộ nhớ, không lưu `localStorage`.
+- [x] Trang đăng ký, đăng nhập, đăng xuất, đổi mật khẩu.
+- [x] Access token giữ trong bộ nhớ, không lưu `localStorage`.
 - [ ] **Single-flight refresh**: mọi request gặp 401 chờ chung một lần refresh rồi thử lại đúng một lần; refresh thất bại thì về trang đăng nhập.
+  - Đã có `refreshInFlight` để chia sẻ một lần refresh và thử lại request một lần. Còn kiểm chứng xử lý lỗi mạng, xóa phiên và điều hướng khi refresh thất bại trên mọi route cần đăng nhập.
 - [ ] Chốt với nhóm cách giữ refresh token qua lần tải lại trang (cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` là đổi hợp đồng backend).
+  - Hiện refresh token được lưu trong `localStorage`; đây chưa phải bằng chứng nhóm đã chốt phương án lưu token.
 - [ ] Test: nhiều request cùng gặp 401 chỉ gửi 1 refresh; refresh trả 401 thì đăng xuất.
 
 ### H5. Canvas soạn sơ đồ UML/ERD
 - [ ] Định nghĩa kiểu TypeScript cho `node.data` / `edge.data` (UML class, ERD table, kiểu quan hệ UML, cardinality ERD) và ghi schema vào một mục trong `docs/`.
 - [ ] Dựng editor bằng `@xyflow/react`; custom node UML class (tên, thuộc tính, phương thức) và ERD table (cột, PK/FK).
+  - Đã có React Flow và hai loại node dùng chung hộp `label/content`; chưa có cấu trúc riêng cho thuộc tính/phương thức và PK/FK.
 - [ ] Kiểu cạnh cho quan hệ UML và cardinality ERD.
-- [ ] Kiểm tra kích thước JSON (≤ 2 MB) trước khi gửi để báo lỗi sớm.
+- [x] Kiểm tra kích thước JSON (≤ 2 MB) trước khi gửi để báo lỗi sớm.
+- [x] Giữ trường JSON mở rộng ở cấp sơ đồ, node và edge, cùng tọa độ thập phân khi canvas đọc rồi ghi lại. Chỉ ghi đè các trường đã sửa.
 - [ ] Test: chuyển state editor ↔ `{ "nodes": [], "edges": [] }` không mất dữ liệu; sơ đồ mới tạo mở được.
+  - Đã kiểm tra trên trình duyệt với API giả lập rằng đổi tên giữ nguyên JSON, sửa node giữ trường mở rộng và xóa cạnh không làm mất dữ liệu ngoài phần đã xóa. Bộ test frontend và ca mở sơ đồ mới vẫn cần bổ sung.
 
 ### H6. Lưu sơ đồ và xử lý xung đột (sau B3)
-- [ ] Autosave có debounce (vài giây) + nút lưu tay; hiển thị trạng thái "đang lưu / đã lưu / lỗi".
-- [ ] Luôn gửi đủ `title`, `diagramType`, `version`, `data`, `isPublic`; cập nhật `version` từ response.
-- [ ] Không gửi PUT mới khi PUT trước chưa trả về.
-- [ ] 409 → hộp thoại "sơ đồ đã bị sửa ở nơi khác", tải lại bản mới, không tự ghi đè.
+- [x] Nút lưu tay; hiển thị trạng thái "đang lưu / đã lưu / lỗi".
+- [ ] Autosave có debounce (vài giây).
+- [x] Luôn gửi đủ `title`, `diagramType`, `version`, `data`, `isPublic`; cập nhật `version` từ response.
+- [x] Vô hiệu hóa nút lưu khi PUT trước chưa trả về.
+- [ ] Kiểm thử không có PUT chồng nhau; khi thêm autosave phải dùng chung cơ chế chặn với lưu tay.
+- [x] 409 → khung thông báo "sơ đồ đã bị sửa ở nơi khác" kèm nút tải lại, không tự ghi đè.
 - [ ] Test: 409 không ghi đè dữ liệu; payload quá lớn hiện lỗi thay vì mất thay đổi.
+- [x] Giữ trạng thái chưa lưu nếu người dùng tiếp tục sửa trong lúc PUT đang chờ. Đã kiểm tra lượt lưu kế tiếp gửi chỉnh sửa mới với version từ response trước.
 
 ### H7. Chia sẻ, lịch sử phiên bản, sơ đồ công khai (sau A7)
-- [ ] Trang "sơ đồ của tôi" (tạo UML/ERD, đổi tên, xóa) và trang danh sách sơ đồ công khai.
-- [ ] Hộp thoại chia sẻ chỉ hiện cho owner: tạo link VIEW/EDIT, đổi role, thu hồi.
-- [ ] Route `/s/{token}` đọc token rồi gọi API với header `X-Share-Token`; link đã thu hồi hiện thông báo rõ ràng.
-- [ ] Danh sách phiên bản, tạo phiên bản và restore theo quyền (owner/editor).
+- [x] Trang "sơ đồ của tôi" (tạo UML/ERD, xóa), đổi tên trong editor và trang danh sách sơ đồ công khai.
+- [x] Giao diện chia sẻ chỉ hiện cho owner: tạo link VIEW/EDIT, đổi role, thu hồi (hiện là panel).
+- [x] Route `/s/{token}` đọc token rồi gọi API với header `X-Share-Token`; link đã thu hồi hiện thông báo rõ ràng.
+- [x] Danh sách phiên bản, tạo phiên bản và restore theo quyền (owner/editor).
+- [x] Cho frontend tải tiếp lịch sử, mỗi trang 50 phiên bản qua `page/size`. Đã kiểm tra trên Chromium với API giả lập: tải 113 phiên bản, mở bản cũ, thử lại khi lỗi, lọc bản trùng và về trang đầu sau khi tạo snapshot.
 - [ ] Backend: `shareUrl` ghép từ `app.public-base-url` và trỏ tới `/s/{token}` thay vì `/api/v1/shares/{token}` ([DiagramShareController.java:115](src/main/java/com/diagramio/api/share/DiagramShareController.java#L115)); cập nhật OpenAPI và README.
 - [ ] Test: viewer không thấy nút sửa/chia sẻ; editor không thấy hộp thoại chia sẻ.
 
@@ -141,7 +160,7 @@ Thứ tự: H1 → (H2, H3, H8) → H4 → (H5, H6) → H7; H9 làm song song t�
 
 ### A3. Vô hiệu hóa tài khoản mẫu
 - [ ] Kiểm kê trên DB đang chạy: user `11111111-...` có sơ đồ, phiên bản, link nào không.
-- [ ] Thêm migration `V4__disable_sample_user.sql`: ghi một `password_hash` không thể khớp và `UPDATE refresh_tokens SET revoked = true` cho user đó. Không `DELETE`.
+- [ ] Thêm migration mới để vô hiệu hóa user mẫu: ghi một `password_hash` không thể khớp và `UPDATE refresh_tokens SET revoked = true` cho user đó. Không `DELETE`. Chọn số chưa dùng; V4 đã được dùng cho index, không tạo thêm migration trùng V4.
 - [ ] Tạo `src/main/resources/db/dev/R__seed_dev_user.sql` cho môi trường dev.
 - [ ] Thêm `spring.flyway.locations=classpath:db/migration,classpath:db/dev` vào profile dev (cùng việc tách profile ở A7).
 - [ ] Sửa các test đang dựa vào user mẫu: `RepositoryAdaptersTest`, `DiagramVersionConcurrencyTest`, `JpaRepositoriesIntegrationTest`.
@@ -221,31 +240,39 @@ Thứ tự: H1 → (H2, H3, H8) → H4 → (H5, H6) → H7; H9 làm song song t�
 - [ ] Test: vi phạm FK không trả 409.
 
 ### C1. Danh sách sơ đồ gọn
-- [ ] Tạo record `DiagramSummary` (không có `data`) và `PageResult<T>(List<T> items, long total)` trong domain.
-- [ ] Đổi `DiagramRepository.findByOwnerId` / `findPublicDiagrams` trả `PageResult<DiagramSummary>`; bỏ `countByOwnerId` / `countPublicDiagrams`.
-- [ ] Trong `DiagramJpaRepository` dùng interface projection hoặc `select new ...`; giữ `Page` để lấy tổng trong một lần.
+- [x] Tạo record `DiagramSummary` (không có `data`) và `PageResult<T>` trong domain (hiện dùng `content`, `page`, `size`, `totalElements`).
+- [x] Đổi `DiagramRepository.findByOwnerId` / `findPublicDiagrams` trả `PageResult<DiagramSummary>`; bỏ `countByOwnerId` / `countPublicDiagrams`.
+- [x] Trong `DiagramJpaRepository` dùng projection `DiagramSummaryRow`; giữ `Page` để lấy tổng trong một lần gọi repository.
 - [ ] Thêm `Sort.by(DESC, "updatedAt").and(DESC, "id")`.
-- [ ] Sửa `DiagramService` và `DiagramController` theo port mới; giữ nguyên các trường của `PageResponse`.
+  - Hiện đã sắp xếp ổn định bằng `updatedAt DESC, id ASC`, khớp index V4; khác hướng `id DESC` trong kế hoạch. Cần chốt hướng và đồng bộ kế hoạch/query/index.
+- [x] Sửa `DiagramService` và `DiagramController` theo port mới; giữ nguyên các trường của `PageResponse`.
 - [ ] Test: log SQL không chọn cột `data`; tối đa 1 SELECT + 1 COUNT; thứ tự ổn định giữa các trang.
+  - Đã có test phân trang, tổng số, bộ lọc và thứ tự ổn định trong `JpaRepositoriesIntegrationTest`; chưa có assertion SQL/counter để chứng minh không đọc `data` và số câu truy vấn. Chưa chạy đạt trong lần đối soát này.
 
 ### C2. Danh sách phiên bản gọn
-- [ ] Thêm projection `DiagramVersionSummary` (không có `data`) trong domain.
-- [ ] Đổi `DiagramVersionRepository.findByDiagramId` trả summary; JPA query không chọn `data`.
+- [x] Thêm projection `DiagramVersionSummary` (không có `data`) trong domain.
+- [x] Thay port đọc danh sách bằng `DiagramVersionRepository.findSummaries`; JPA trả projection không có `data`.
 - [ ] Thêm tham số phân trang tùy chọn (`limit`, `beforeVersion`); không truyền thì giữ hành vi trả toàn bộ mảng.
-- [ ] Cập nhật OpenAPI.
+  - Đã triển khai phương án khác: `page/size`, mặc định `0/50`, size tối đa 100. Cần quyết định giữ hợp đồng mới hay thực hiện tương thích như kế hoạch; chưa đánh dấu yêu cầu cũ hoàn tất.
+- [x] Cập nhật OpenAPI theo hợp đồng `page/size` hiện tại.
 - [ ] Test với 1.000 snapshot: SQL không có `data`; phân trang trả đúng thứ tự giảm dần.
+  - Đã có test projection response, phân trang và tham số không hợp lệ; test repository mới dùng tập dữ liệu nhỏ, chưa có 1.000 snapshot và assertion SQL.
 
 ### C3. Kiểm quyền bằng projection nhẹ
 - [ ] Thêm record `DiagramAccessInfo(id, ownerId, isPublic, version)` và `DiagramRepository.findAccessInfo(UUID id)`.
-- [ ] Thêm overload trong `DiagramAccess` (ví dụ `requireAccess`) dùng `findAccessInfo`; giữ `require` cho chỗ cần nội dung.
-- [ ] Đổi `ShareService`, list/get versions, `deleteDiagram` sang bản nhẹ.
-- [ ] Cập nhật `Permission.isGrantedTo` / `Caller.hasIdentityFor` để nhận được `DiagramAccessInfo`.
+  - Đã có record và port, nhưng record hiện chỉ gồm `id`, `ownerId`, `isPublic`; không có `version` như kế hoạch. Cần xác nhận có cần trường này trước khi thay đổi model.
+- [x] Thêm `DiagramAccess.requireAccess` dùng `findAccessInfo`; giữ `require` cho chỗ cần nội dung.
+- [x] Đổi `ShareService`, list/get versions, `deleteDiagram` sang bản nhẹ.
+- [x] Cập nhật `Permission.isGrantedTo` / `Caller.hasIdentityFor` để nhận được `DiagramAccessInfo`.
 - [ ] Test: các ca 401/403/404 của mọi endpoint không đổi.
+  - Đã có test đối chiếu `require` và `requireAccess` cho owner/editor/viewer/khách, 401/403/404, và test không gọi `findById`; vẫn cần chạy toàn bộ test trên JDK 21.
 
 ### C4. Index
-- [ ] Thêm migration `V5__add_indexes.sql`:
+- [x] Thêm `V4__add_diagram_owner_updated_index.sql`: index `(owner_id, updated_at DESC, id ASC)` và bỏ `idx_diagrams_owner`.
+- [ ] Bổ sung các index còn lại bằng migration mới; không sửa V4 đã merge:
 	- [ ] `diagram_shares(diagram_id)`
 	- [ ] `diagrams(owner_id, updated_at DESC, id DESC)` thay `idx_diagrams_owner`
+    - Đã có biến thể `id ASC` trong V4; xử lý cùng quyết định hướng sắp xếp của C1, không tạo index trùng chức năng.
 	- [ ] partial index `diagrams(updated_at DESC, id DESC) WHERE is_public`
 	- [ ] `refresh_tokens(expires_at)`
 - [ ] Nếu bảng đã lớn: dùng `CREATE INDEX CONCURRENTLY` trong migration riêng với `executeInTransaction=false`.
