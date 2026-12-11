@@ -3,25 +3,11 @@
 export type DiagramType = 'UML' | 'ERD';
 export type ShareRole = 'view' | 'edit';
 
-export interface StoredNode {
-  id: string;
-  type?: string;
-  position: { x: number; y: number };
-  data: { label?: string; content?: string };
-}
-
-export interface StoredEdge {
-  id: string;
-  source: string;
-  target: string;
-  sourceHandle?: string | null;
-  targetHandle?: string | null;
-  label?: string;
-}
-
+// The API validates the two arrays. Their entries and any other fields can come from another client.
 export interface DiagramData {
-  nodes: StoredNode[];
-  edges: StoredEdge[];
+  nodes: unknown[];
+  edges: unknown[];
+  [key: string]: unknown;
 }
 
 export interface TokenResponse {

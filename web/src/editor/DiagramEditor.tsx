@@ -46,6 +46,8 @@ export default function DiagramEditor({ diagram, shareToken, isOwner, canEdit, c
   const [saved, setSaved] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const editRevision = useRef(0);
+  const lastSaved = useRef({ data: diagram.data, flow: initial });
   const flow = useRef<ReactFlowInstance<BoxNode, Edge> | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
 
@@ -56,17 +58,18 @@ export default function DiagramEditor({ diagram, shareToken, isOwner, canEdit, c
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
-  const markDirty = () => {
+  const markDirty = useCallback(() => {
+    editRevision.current += 1;
     setDirty(true);
     setSaved(false);
-  };
+  }, []);
 
   const onNodesChange = useCallback(
     (changes: NodeChange<BoxNode>[]) => {
       applyNodeChanges(changes);
       if (changes.some((c) => EDITING_CHANGES.has(c.type))) markDirty();
     },
-    [applyNodeChanges],
+    [applyNodeChanges, markDirty],
   );
 
   const onEdgesChange = useCallback(
@@ -74,7 +77,7 @@ export default function DiagramEditor({ diagram, shareToken, isOwner, canEdit, c
       applyEdgeChanges(changes);
       if (changes.some((c) => EDITING_CHANGES.has(c.type))) markDirty();
     },
-    [applyEdgeChanges],
+    [applyEdgeChanges, markDirty],
   );
 
   const onConnect = useCallback(
@@ -82,7 +85,7 @@ export default function DiagramEditor({ diagram, shareToken, isOwner, canEdit, c
       setEdges((current) => addEdge({ ...connection, id: newId('e'), label: '' }, current));
       markDirty();
     },
-    [setEdges],
+    [setEdges, markDirty],
   );
 
   const addNode = () => {
@@ -121,7 +124,9 @@ export default function DiagramEditor({ diagram, shareToken, isOwner, canEdit, c
   };
 
   const save = async () => {
-    const data = fromFlow(nodes, edges);
+    const savedRevision = editRevision.current;
+    const snapshot = { nodes, edges };
+    const data = fromFlow(lastSaved.current.data, lastSaved.current.flow, snapshot);
     if (byteSize(data) > MAX_DATA_BYTES) {
       setError('The diagram is larger than 2 MB and cannot be saved.');
       return;
@@ -134,9 +139,12 @@ export default function DiagramEditor({ diagram, shareToken, isOwner, canEdit, c
         shareToken,
         body: { title, diagramType: diagram.diagramType, version, data, isPublic },
       });
+      lastSaved.current = { data, flow: snapshot };
       setVersion(updated.version);
-      setDirty(false);
-      setSaved(true);
+      if (editRevision.current === savedRevision) {
+        setDirty(false);
+        setSaved(true);
+      }
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         setConflict(true);
