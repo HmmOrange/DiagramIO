@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Background, ReactFlow } from '@xyflow/react';
 import { api, errorMessage } from '../api/client';
 import type { DiagramType, Version, VersionSummary } from '../api/types';
 import { nodeTypes } from '../editor/BoxNode';
 import { toFlow } from '../editor/convert';
+
+const PAGE_SIZE = 50;
 
 interface Props {
   diagramId: string;
@@ -29,18 +31,49 @@ export default function VersionsPanel({
   const [preview, setPreview] = useState<Version | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [nextPage, setNextPage] = useState<number | null>(0);
+  const [loadingPage, setLoadingPage] = useState(true);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const activeRequest = useRef<symbol | null>(null);
 
-  const load = useCallback(async () => {
+  const loadPage = useCallback(async (page: number) => {
+    if (page > 0 && activeRequest.current !== null) return;
+    const request = Symbol();
+    activeRequest.current = request;
+    setLoadingPage(true);
+    setPageError(null);
+    if (page === 0) {
+      setVersions([]);
+      setNextPage(0);
+    }
     try {
-      setVersions(await api<VersionSummary[]>(`/diagrams/${diagramId}/versions`, { shareToken }));
+      const result = await api<VersionSummary[]>(
+        `/diagrams/${diagramId}/versions?page=${page}&size=${PAGE_SIZE}`, { shareToken },
+      );
+      if (activeRequest.current !== request) return;
+      setVersions((current) => {
+        if (page === 0) return result;
+        // A snapshot created elsewhere can shift the offsets between requests.
+        const loadedIds = new Set(current.map((version) => version.id));
+        return [...current, ...result.filter((version) => !loadedIds.has(version.id))];
+      });
+      setNextPage(result.length === PAGE_SIZE ? page + 1 : null);
     } catch (e) {
-      setError(errorMessage(e));
+      if (activeRequest.current === request) setPageError(errorMessage(e));
+    } finally {
+      if (activeRequest.current === request) {
+        activeRequest.current = null;
+        setLoadingPage(false);
+      }
     }
   }, [diagramId, shareToken]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    void loadPage(0);
+    return () => {
+      activeRequest.current = null;
+    };
+  }, [loadPage]);
 
   const handleCreate = async (event: FormEvent) => {
     event.preventDefault();
@@ -53,7 +86,7 @@ export default function VersionsPanel({
         body: { note: note.trim() || null, version: currentVersion },
       });
       setNote('');
-      await load();
+      await loadPage(0);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -88,16 +121,17 @@ export default function VersionsPanel({
       {canEdit && (
         <form className="form" onSubmit={handleCreate}>
           <input placeholder="Note" value={note} maxLength={255} onChange={(e) => setNote(e.target.value)} />
-          <button type="submit" disabled={busy || dirty}>
+          <button type="submit" disabled={busy || dirty || loadingPage}>
             Save version
           </button>
           {dirty && <p>Save your changes before saving a version.</p>}
         </form>
       )}
       {error && <p className="error">{error}</p>}
-      {versions.length === 0 ? (
-        <p>No versions.</p>
-      ) : (
+      {pageError && <p className="error" role="alert">{pageError}</p>}
+      {loadingPage && nextPage === 0 && <p role="status">Loading versions…</p>}
+      {nextPage === null && versions.length === 0 && <p>No versions.</p>}
+      {versions.length > 0 && (
         <ul className="list">
           {versions.map((version) => (
             <li key={version.id}>
@@ -118,6 +152,11 @@ export default function VersionsPanel({
             </li>
           ))}
         </ul>
+      )}
+      {nextPage !== null && (nextPage > 0 || pageError) && (
+        <button type="button" disabled={busy || loadingPage} onClick={() => void loadPage(nextPage)}>
+          {loadingPage ? 'Loading versions…' : pageError ? 'Retry loading versions' : 'Load older versions'}
+        </button>
       )}
 
       {preview && (
