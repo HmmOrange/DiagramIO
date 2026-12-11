@@ -91,11 +91,10 @@ Thứ tự: H1 → (H2, H3, H8) → H4 → (H5, H6) → H7; H9 làm song song t�
 - [x] Ghi lệnh cài và chạy frontend vào `web/README.md`.
 
 ### H3. Client API sinh từ OpenAPI
-- [ ] Thêm `openapi-typescript` sinh kiểu từ [docs/openapi.yaml](docs/openapi.yaml) vào `web/src/api/`; script `gen:api`.
-- [ ] Tạo một client `openapi-fetch` dùng chung: base URL `/api/v1`, tự gắn `Authorization` hoặc `X-Share-Token`.
-  - Hiện đã có client `fetch` viết tay trong `web/src/api/client.ts`, tự gắn hai header; chưa dùng `openapi-fetch`, kiểu dữ liệu cũng đang viết tay.
+- [x] Thêm `openapi-typescript` sinh kiểu từ [docs/openapi.yaml](docs/openapi.yaml) vào `web/src/api/schema.d.ts`; script `gen:api`.
+- [x] Chuyển frontend sang client `openapi-fetch` dùng chung với base URL `/api/v1`, hỗ trợ `Authorization` và `X-Share-Token`.
 - [x] Chuyển `ErrorResponse.message` thành `ApiError` và thông báo hiển thị được cho các lỗi HTTP (gồm 401/403/404/409/413/429/503).
-- [ ] Test: client gọi đúng path/method; lỗi 4xx được chuyển thành thông báo.
+- [x] Test: client gọi đúng path/method, mã hóa tham số đường dẫn, chuyển lỗi 4xx thành thông báo và giữ body khi thử lại sau refresh.
 
 ### H8. Triển khai cùng origin
 - [x] Dev: `server.proxy` trong `web/vite.config.ts` chuyển `/api` sang `127.0.0.1:8080` (lý do dùng IPv4 được ghi trong `web/README.md`).

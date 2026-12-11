@@ -14,8 +14,8 @@ import {
   type NodeChange,
   type ReactFlowInstance,
 } from '@xyflow/react';
-import { api, ApiError, errorMessage } from '../api/client';
-import type { Diagram } from '../api/types';
+import { api, ApiError, errorMessage, shareHeaders } from '../api/client';
+import { requireFields, type Diagram } from '../api/types';
 import SharesPanel from '../components/SharesPanel';
 import VersionsPanel from '../components/VersionsPanel';
 import { nodeTypes, type BoxNode, type BoxNodeData } from './BoxNode';
@@ -134,13 +134,12 @@ export default function DiagramEditor({ diagram, shareToken, isOwner, canEdit, c
     setSaving(true);
     setError(null);
     try {
-      const updated = await api<Diagram>(`/diagrams/${diagram.id}`, {
-        method: 'PUT',
-        shareToken,
+      const { data: updated } = await api.PUT('/diagrams/{id}', {
+        params: { path: { id: diagram.id } }, headers: shareHeaders(shareToken),
         body: { title, diagramType: diagram.diagramType, version, data, isPublic },
       });
+      setVersion(requireFields(updated, 'version').version);
       lastSaved.current = { data, flow: snapshot };
-      setVersion(updated.version);
       if (editRevision.current === savedRevision) {
         setDirty(false);
         setSaved(true);

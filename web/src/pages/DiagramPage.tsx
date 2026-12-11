@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { api, ApiError, errorMessage } from '../api/client';
-import type { Diagram, SharedDiagram, ShareRole } from '../api/types';
+import { api, ApiError, errorMessage, shareHeaders } from '../api/client';
+import { readDiagram, readShareRole, requireFields, type Diagram, type ShareRole } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import DiagramEditor from '../editor/DiagramEditor';
 
@@ -24,14 +24,18 @@ export default function DiagramPage() {
         if (!token) {
           setShareRole(null);
         } else {
-          const shared = await api<SharedDiagram>(`/shares/${encodeURIComponent(token)}`, { auth: false });
+          const { data } = await api.GET('/shares/{token}', { params: { path: { token } } });
           if (cancelled) return;
-          setShareRole(shared.role);
+          const shared = requireFields(data, 'id');
+          setShareRole(readShareRole(shared.role));
           diagramId = shared.id;
         }
-        const loaded = await api<Diagram>(`/diagrams/${diagramId}`, { shareToken: token });
+        if (!diagramId) return;
+        const { data } = await api.GET('/diagrams/{id}', {
+          params: { path: { id: diagramId } }, headers: shareHeaders(token),
+        });
         if (cancelled) return;
-        setDiagram(loaded);
+        setDiagram(readDiagram(data));
         setError(null);
         setLoadCount((n) => n + 1);
       } catch (e) {

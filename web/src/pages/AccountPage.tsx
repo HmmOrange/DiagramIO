@@ -16,7 +16,7 @@ export default function AccountPage() {
     setError(null);
     setMessage(null);
     try {
-      await api('/users/me/password', { method: 'PATCH', body: { currentPassword, newPassword } });
+      await api.PATCH('/users/me/password', { body: { currentPassword, newPassword } });
       setCurrentPassword('');
       setNewPassword('');
       setMessage('Password changed.');

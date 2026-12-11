@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom';
-import type { DiagramSummary, Page } from '../api/types';
+import type { DiagramPageData, DiagramSummary } from '../api/types';
 
 interface Props {
-  page: Page<DiagramSummary>;
+  page: DiagramPageData;
   onPageChange: (page: number) => void;
   onDelete?: (diagram: DiagramSummary) => void;
 }

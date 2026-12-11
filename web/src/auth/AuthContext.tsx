@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, getRefreshToken, setSessionLostHandler, setTokens } from '../api/client';
-import type { TokenResponse, UserResponse } from '../api/types';
+import { readTokens, readUser, type UserResponse } from '../api/types';
 
 interface AuthState {
   user: UserResponse | null;
@@ -19,29 +19,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setSessionLostHandler(() => setUser(null));
     if (!getRefreshToken()) return;
-    api<UserResponse>('/users/me')
-      .then(setUser)
+    api.GET('/users/me')
+      .then(({ data }) => setUser(readUser(data)))
       .catch(() => setUser(null))
       .finally(() => setLoading(false));
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
-    const tokens = await api<TokenResponse>('/auth/login', {
-      method: 'POST',
-      body: { email, password },
-      auth: false,
-    });
-    setTokens(tokens);
-    setUser(await api<UserResponse>('/users/me'));
+    const { data: tokens } = await api.POST('/auth/login', { body: { email, password } });
+    setTokens(readTokens(tokens));
+    const { data: user } = await api.GET('/users/me');
+    setUser(readUser(user));
   }, []);
 
   const register = useCallback(
     async (username: string, email: string, password: string) => {
-      await api<UserResponse>('/auth/register', {
-        method: 'POST',
-        body: { username, email, password },
-        auth: false,
-      });
+      await api.POST('/auth/register', { body: { username, email, password } });
       await login(email, password);
     },
     [login],
@@ -50,7 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     const refreshToken = getRefreshToken();
     try {
-      if (refreshToken) await api('/auth/logout', { method: 'POST', body: { refreshToken } });
+      if (refreshToken) await api.POST('/auth/logout', { body: { refreshToken } });
     } finally {
       setTokens(null);
       setUser(null);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage } from '../api/client';
-import type { Share, ShareRole } from '../api/types';
+import { readShare, type Share, type ShareRole } from '../api/types';
 
 function shareLink(share: Share): string {
   return `${window.location.origin}/s/${share.shareToken}`;
@@ -13,7 +13,9 @@ export default function SharesPanel({ diagramId }: { diagramId: string }) {
 
   const load = useCallback(async () => {
     try {
-      setShares(await api<Share[]>(`/diagrams/${diagramId}/shares`));
+      const { data } = await api.GET('/diagrams/{id}/shares', { params: { path: { id: diagramId } } });
+      if (!data) throw new Error('The API response is missing the sharing list.');
+      setShares(data.map(readShare));
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -33,14 +35,20 @@ export default function SharesPanel({ diagramId }: { diagramId: string }) {
     }
   };
 
-  const create = () => run(() => api(`/diagrams/${diagramId}/shares`, { method: 'POST', body: { role } }));
+  const create = () => run(() => api.POST('/diagrams/{id}/shares', {
+    params: { path: { id: diagramId } }, body: { role },
+  }));
 
   const changeRole = (share: Share, newRole: ShareRole) =>
-    run(() => api(`/diagrams/${diagramId}/shares/${share.id}`, { method: 'PATCH', body: { role: newRole } }));
+    run(() => api.PATCH('/diagrams/{id}/shares/{share_id}', {
+      params: { path: { id: diagramId, share_id: share.id } }, body: { role: newRole },
+    }));
 
   const revoke = (share: Share) => {
     if (!confirm('Revoke this link? Anyone using it loses access immediately.')) return;
-    run(() => api(`/diagrams/${diagramId}/shares/${share.id}`, { method: 'DELETE' }));
+    run(() => api.DELETE('/diagrams/{id}/shares/{share_id}', {
+      params: { path: { id: diagramId, share_id: share.id } },
+    }));
   };
 
   return (

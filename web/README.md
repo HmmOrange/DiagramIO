@@ -28,6 +28,7 @@ The Vite dev server forwards every `/api` request to `http://127.0.0.1:8080` (se
 | `npm run preview` | Serve the built `dist/` locally (uses the same `/api` proxy) |
 | `npm run lint` | Run ESLint |
 | `npm run typecheck` | Run the TypeScript compiler without emitting files |
+| `npm run gen:api` | Regenerate `src/api/schema.d.ts` from `../docs/openapi.yaml` |
 | `npm test` | Run Vitest and Testing Library tests |
 | `npm run test:e2e` | Run Chromium regressions with API responses supplied by the tests |
 | `npm run test:e2e:compose` | Run the browser smoke test against a running API and PostgreSQL |
@@ -47,6 +48,10 @@ Playwright starts Vite on port 4173. The Vitest suite and `test:e2e` run without
 If Windows policy blocks Playwright from stopping its server, run `npm run dev -- --host 127.0.0.1 --port 4173 --strictPort` in a separate terminal. Set `PLAYWRIGHT_REUSE_SERVER=1` in the test terminal (`$env:PLAYWRIGHT_REUSE_SERVER = '1'` in PowerShell), then run the tests and stop Vite manually.
 
 To run `test:e2e:compose`, first start the backend on port 8080 using Docker Compose and a disposable local database. The smoke test registers a test account and creates a diagram. It verifies login and refresh, saving, view and edit links, revocation, conflicts and restore. The `web` GitHub Actions job starts its own Compose database for this test and removes it afterwards.
+
+## Update the API contract
+
+When the backend contract changes, export `docs/openapi.yaml`, run `npm run gen:api` in `web/`, then commit the spec and the generated declarations together. The `web` job regenerates the declarations and fails if they differ from the committed file. Application requests use `api.GET`, `api.POST` and the other typed methods from `src/api/client.ts`.
 
 ## Deploying the build
 

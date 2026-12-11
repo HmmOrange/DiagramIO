@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 
 const diagram = {
-  id: 'sample', title: 'Original', diagramType: 'UML', version: 4, isPublic: false,
+  id: 'sample', ownerId: 'owner', title: 'Original', diagramType: 'UML', version: 4, isPublic: false,
   data: {
     schema: { revision: 2 },
     nodes: [{ id: 'class', position: { x: 20.25, y: 18.75 }, data: { label: 'Customer', tags: ['external'] } }],

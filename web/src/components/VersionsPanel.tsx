@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Background, ReactFlow } from '@xyflow/react';
-import { api, errorMessage } from '../api/client';
-import type { DiagramType, Version, VersionSummary } from '../api/types';
+import { api, errorMessage, shareHeaders } from '../api/client';
+import { readVersion, readVersionSummary, type DiagramType, type Version, type VersionSummary } from '../api/types';
 import { nodeTypes } from '../editor/BoxNode';
 import { toFlow } from '../editor/convert';
 
@@ -47,10 +47,13 @@ export default function VersionsPanel({
       setNextPage(0);
     }
     try {
-      const result = await api<VersionSummary[]>(
-        `/diagrams/${diagramId}/versions?page=${page}&size=${PAGE_SIZE}`, { shareToken },
-      );
+      const { data } = await api.GET('/diagrams/{id}/versions', {
+        params: { path: { id: diagramId }, query: { page, size: PAGE_SIZE } },
+        headers: shareHeaders(shareToken),
+      });
       if (activeRequest.current !== request) return;
+      if (!data) throw new Error('The API response is missing the version list.');
+      const result = data.map(readVersionSummary);
       setVersions((current) => {
         if (page === 0) return result;
         // A snapshot created elsewhere can shift the offsets between requests.
@@ -80,10 +83,9 @@ export default function VersionsPanel({
     setBusy(true);
     setError(null);
     try {
-      await api(`/diagrams/${diagramId}/versions`, {
-        method: 'POST',
-        shareToken,
-        body: { note: note.trim() || null, version: currentVersion },
+      await api.POST('/diagrams/{id}/versions', {
+        params: { path: { id: diagramId } }, headers: shareHeaders(shareToken),
+        body: { note: note.trim() || undefined, version: currentVersion },
       });
       setNote('');
       await loadPage(0);
@@ -96,7 +98,10 @@ export default function VersionsPanel({
 
   const handleView = async (versionId: string) => {
     try {
-      setPreview(await api<Version>(`/diagrams/${diagramId}/versions/${versionId}`, { shareToken }));
+      const { data } = await api.GET('/diagrams/{id}/versions/{version_id}', {
+        params: { path: { id: diagramId, version_id: versionId } }, headers: shareHeaders(shareToken),
+      });
+      setPreview(readVersion(data));
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -108,7 +113,9 @@ export default function VersionsPanel({
       return;
     }
     try {
-      await api(`/diagrams/${diagramId}/versions/${version.id}/restore`, { method: 'POST', shareToken });
+      await api.POST('/diagrams/{id}/versions/{version_id}/restore', {
+        params: { path: { id: diagramId, version_id: version.id } }, headers: shareHeaders(shareToken),
+      });
       onRestored();
     } catch (e) {
       setError(errorMessage(e));

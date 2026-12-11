@@ -13,7 +13,7 @@ function version(versionNumber: number) {
 }
 
 it('keeps loaded versions after an error, retries the page and stops at the end', async () => {
-  const fetchMock = vi.fn<(url: string, options: RequestInit) => Promise<Response>>()
+  const fetchMock = vi.fn<(request: Request) => Promise<Response>>()
     .mockResolvedValueOnce(Response.json(Array.from({ length: 50 }, (_, i) => version(51 - i))))
     .mockResolvedValueOnce(Response.json({ message: 'Try again' }, { status: 503 }))
     .mockResolvedValueOnce(Response.json([version(2), version(1)]));
@@ -31,11 +31,14 @@ it('keeps loaded versions after an error, retries the page and stops at the end'
   expect(rows.getAllByRole('listitem')).toHaveLength(51);
   expect(screen.queryByRole('button', { name: 'Load older versions' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
-  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+  expect(fetchMock.mock.calls.map(([request]) => {
+    const url = new URL(request.url);
+    return url.pathname + url.search;
+  })).toEqual([
     '/api/v1/diagrams/sample/versions?page=0&size=50',
     '/api/v1/diagrams/sample/versions?page=1&size=50',
     '/api/v1/diagrams/sample/versions?page=1&size=50',
   ]);
-  expect(fetchMock.mock.calls.every(([, options]) => new Headers(options.headers).get('X-Share-Token') === 'view-token'))
+  expect(fetchMock.mock.calls.every(([request]) => request.headers.get('X-Share-Token') === 'view-token'))
     .toBe(true);
 });

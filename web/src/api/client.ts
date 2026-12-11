@@ -1,31 +1,36 @@
-import type { TokenResponse } from './types';
+import createClient from 'openapi-fetch';
+import type { paths } from './schema';
+import { readTokens, type TokenResponse } from './types';
 
 const REFRESH_KEY = 'diagramio.refreshToken';
 
-// The access token lives only in memory. The refresh token is kept in localStorage so a page reload keeps the session.
+// The spec already includes the prefix. Strip it from path literals so the client can own the base URL.
+type ApiPaths = {
+  [Path in keyof paths as Path extends `/api/v1${infer Endpoint}` ? Endpoint : never]: paths[Path];
+};
+
+const anonymousPaths: ReadonlySet<string> = new Set<keyof ApiPaths>([
+  '/auth/login', '/auth/register', '/auth/refresh-token', '/diagrams/public', '/shares/{token}', '/health',
+]);
+
+// The access token lives in memory. The refresh token survives a reload in localStorage.
 let accessToken: string | null = null;
 let refreshInFlight: Promise<boolean> | null = null;
 let onSessionLost: () => void = () => {};
 
 export class ApiError extends Error {
-  readonly status: number;
-
-  constructor(status: number, message: string) {
+  constructor(readonly status: number, message: string) {
     super(message);
-    this.status = status;
   }
 }
 
 export function setTokens(tokens: TokenResponse | null) {
   accessToken = tokens?.accessToken ?? null;
-  if (tokens) {
-    localStorage.setItem(REFRESH_KEY, tokens.refreshToken);
-  } else {
-    localStorage.removeItem(REFRESH_KEY);
-  }
+  if (tokens) localStorage.setItem(REFRESH_KEY, tokens.refreshToken);
+  else localStorage.removeItem(REFRESH_KEY);
 }
 
-export function getRefreshToken(): string | null {
+export function getRefreshToken() {
   return localStorage.getItem(REFRESH_KEY);
 }
 
@@ -33,75 +38,68 @@ export function setSessionLostHandler(handler: () => void) {
   onSessionLost = handler;
 }
 
-// Single-flight refresh: concurrent 401s share one refresh call, because a refresh token can only be used once.
+export function shareHeaders(token?: string) {
+  return token ? { 'X-Share-Token': token } : undefined;
+}
+
+// Share a single refresh call because the server rotates the token after each use.
 function refreshSession(): Promise<boolean> {
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
       const refreshToken = getRefreshToken();
       if (!refreshToken) return false;
-      const res = await fetch('/api/v1/auth/refresh-token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
-      });
-      if (!res.ok) {
+      try {
+        const { data } = await api.POST('/auth/refresh-token', { body: { refreshToken } });
+        setTokens(readTokens(data));
+        return true;
+      } catch (error) {
+        if (!(error instanceof ApiError)) throw error;
         setTokens(null);
         onSessionLost();
         return false;
       }
-      setTokens((await res.json()) as TokenResponse);
-      return true;
-    })().finally(() => {
-      refreshInFlight = null;
-    });
+    })().finally(() => { refreshInFlight = null; });
   }
   return refreshInFlight;
 }
 
-export interface RequestOptions {
-  method?: string;
-  body?: unknown;
-  shareToken?: string;
-  // false for login/register/refresh: never attach or refresh the user's token.
-  auth?: boolean;
+async function toApiError(response: Response): Promise<ApiError> {
+  const body: unknown = await response.json().catch(() => undefined);
+  const message = body && typeof body === 'object' && 'message' in body && typeof body.message === 'string'
+    ? body.message
+    : response.statusText;
+  return new ApiError(response.status, message || `Request failed (${response.status})`);
 }
 
-export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, shareToken, auth = true } = options;
+export const api = createClient<ApiPaths>({
+  baseUrl: new URL('/api/v1', window.location.origin).href,
+  fetch: (request) => fetch(request),
+});
 
-  const send = () => {
-    const headers: Record<string, string> = {};
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
-    if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
-    if (shareToken) headers['X-Share-Token'] = shareToken;
-    return fetch(`/api/v1${path}`, {
-      method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-  };
+const retries = new WeakMap<Request, Request>();
 
-  if (auth && !accessToken && getRefreshToken()) {
-    await refreshSession();
-  }
-  let res = await send();
-  if (res.status === 401 && auth && getRefreshToken()) {
-    if (await refreshSession()) res = await send();
-  }
-
-  if (!res.ok) {
-    let message = res.statusText || `Request failed (${res.status})`;
-    try {
-      const error = (await res.json()) as { message?: string };
-      if (error.message) message = error.message;
-    } catch {
-      // Body was not JSON; keep the status text.
+api.use({
+  async onRequest({ request, schemaPath }) {
+    if (anonymousPaths.has(schemaPath)) return;
+    if (!accessToken && getRefreshToken()) await refreshSession();
+    if (accessToken) request.headers.set('Authorization', `Bearer ${accessToken}`);
+    // Clone before fetch consumes the body so a write can also be retried once.
+    if (getRefreshToken()) retries.set(request, request.clone());
+  },
+  async onResponse({ request, response, options }) {
+    const retry = retries.get(request);
+    retries.delete(request);
+    if (response.status === 401 && retry && getRefreshToken()) {
+      const alreadyRefreshed = accessToken !== null && retry.headers.get('Authorization') !== `Bearer ${accessToken}`;
+      if (alreadyRefreshed || await refreshSession()) {
+        retry.headers.set('Authorization', `Bearer ${accessToken}`);
+        response = await options.fetch(retry);
+      }
     }
-    throw new ApiError(res.status, message);
-  }
-  if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
-}
+    if (!response.ok) throw await toApiError(response);
+    return response;
+  },
+});
 
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

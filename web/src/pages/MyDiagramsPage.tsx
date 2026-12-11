@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, errorMessage } from '../api/client';
-import type { Diagram, DiagramSummary, DiagramType, Page } from '../api/types';
+import { readDiagramPage, requireFields, type DiagramPageData, type DiagramSummary, type DiagramType } from '../api/types';
 import DiagramTable from '../components/DiagramTable';
 
 const PAGE_SIZE = 20;
@@ -13,15 +13,16 @@ export default function MyDiagramsPage() {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'' | DiagramType>('');
   const [pageNumber, setPageNumber] = useState(0);
-  const [page, setPage] = useState<Page<DiagramSummary> | null>(null);
+  const [page, setPage] = useState<DiagramPageData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const params = new URLSearchParams({ page: String(pageNumber), size: String(PAGE_SIZE) });
-    if (search.trim()) params.set('title', search.trim());
-    if (typeFilter) params.set('diagramType', typeFilter);
     try {
-      setPage(await api<Page<DiagramSummary>>(`/diagrams?${params}`));
+      const { data } = await api.GET('/diagrams', {
+        params: { query: { page: pageNumber, size: PAGE_SIZE, title: search.trim() || undefined,
+          diagramType: typeFilter || undefined } },
+      });
+      setPage(readDiagramPage(data));
       setError(null);
     } catch (e) {
       setError(errorMessage(e));
@@ -35,11 +36,8 @@ export default function MyDiagramsPage() {
   const handleCreate = async (event: FormEvent) => {
     event.preventDefault();
     try {
-      const diagram = await api<Diagram>('/diagrams', {
-        method: 'POST',
-        body: { title: newTitle, diagramType: newType },
-      });
-      navigate(`/diagrams/${diagram.id}`);
+      const { data } = await api.POST('/diagrams', { body: { title: newTitle, diagramType: newType } });
+      navigate(`/diagrams/${requireFields(data, 'id').id}`);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -48,7 +46,7 @@ export default function MyDiagramsPage() {
   const handleDelete = async (diagram: DiagramSummary) => {
     if (!confirm(`Delete "${diagram.title}"? This cannot be undone.`)) return;
     try {
-      await api(`/diagrams/${diagram.id}`, { method: 'DELETE' });
+      await api.DELETE('/diagrams/{id}', { params: { path: { id: diagram.id } } });
       await load();
     } catch (e) {
       setError(errorMessage(e));

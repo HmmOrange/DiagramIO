@@ -1,7 +1,9 @@
-// Mirrors the backend DTOs in src/main/java/com/diagramio/api/**/dto.
+import type { components } from './schema';
+
+type Schemas = components['schemas'];
 
 export type DiagramType = 'UML' | 'ERD';
-export type ShareRole = 'view' | 'edit';
+export type ShareRole = Schemas['CreateShareRequest']['role'];
 
 // The API validates the two arrays. Their entries and any other fields can come from another client.
 export interface DiagramData {
@@ -10,88 +12,74 @@ export interface DiagramData {
   [key: string]: unknown;
 }
 
-export interface TokenResponse {
-  accessToken: string;
-  refreshToken: string;
-  tokenType: string;
+// The spec leaves some response properties optional. Check the ones the UI needs at the boundary.
+export function requireFields<T extends object, K extends keyof T>(data: T | undefined, ...keys: K[]) {
+  if (!data || keys.some((key) => data[key] == null)) {
+    throw new Error('The API response is missing required data.');
+  }
+  return data as T & { [Key in K]-?: NonNullable<T[Key]> };
 }
 
-export interface UserResponse {
-  id: string;
-  username: string;
-  email: string;
-  createdAt: string;
+function readDiagramData(data: unknown): DiagramData {
+  if (typeof data === 'object' && data !== null && 'nodes' in data && 'edges' in data
+    && Array.isArray(data.nodes) && Array.isArray(data.edges)) {
+    return { ...data, nodes: data.nodes, edges: data.edges };
+  }
+  throw new Error('The API returned invalid diagram data.');
 }
 
-export interface DiagramSummary {
-  id: string;
-  title: string;
-  diagramType: DiagramType;
-  version: number;
-  isPublic: boolean;
-  ownerId: string;
-  updatedBy: string | null;
-  createdAt: string;
-  updatedAt: string;
+export function readTokens(data: Schemas['TokenResponse'] | undefined) {
+  return requireFields(data, 'accessToken', 'refreshToken');
 }
 
-export interface Diagram extends DiagramSummary {
-  data: DiagramData;
+export function readUser(data: Schemas['UserResponse'] | undefined) {
+  return requireFields(data, 'id', 'username', 'email', 'createdAt');
 }
 
-export interface Page<T> {
-  content: T[];
-  page: number;
-  size: number;
-  totalElements: number;
-  totalPages: number;
+export function readDiagram(data: Schemas['DiagramResponse'] | undefined) {
+  const diagram = requireFields(data, 'id', 'title', 'version', 'isPublic', 'ownerId');
+  const { diagramType } = diagram;
+  if (diagramType !== 'ERD' && diagramType !== 'UML') {
+    throw new Error('The API returned an unsupported diagram type.');
+  }
+  return { ...diagram, diagramType, data: readDiagramData(diagram.data) } satisfies {
+    diagramType: DiagramType;
+    data: DiagramData;
+  };
 }
 
-export interface SharedDiagram {
-  id: string;
-  title: string;
-  diagramType: DiagramType;
-  data: DiagramData;
-  role: ShareRole;
-  version: number;
-  isPublic: boolean;
-  createdAt: string;
-  updatedAt: string;
+function readDiagramSummary(data: Schemas['DiagramSummaryResponse']) {
+  return requireFields(data, 'id', 'title', 'diagramType', 'isPublic', 'updatedAt');
 }
 
-export interface Share {
-  id: string;
-  diagramId: string;
-  shareToken: string;
-  shareUrl: string;
-  role: ShareRole;
-  createdAt: string;
+export function readDiagramPage(data: Schemas['PageResponseDiagramSummaryResponse'] | undefined) {
+  const page = requireFields(data, 'content', 'page', 'totalPages');
+  return { ...page, content: page.content.map(readDiagramSummary) };
 }
 
-export interface VersionSummary {
-  id: string;
-  versionNumber: number;
-  note: string | null;
-  createdBy: string | null;
-  createdAt: string;
+export function readShareRole(role: string | undefined): ShareRole {
+  if (role === 'view' || role === 'edit') return role;
+  throw new Error('The API returned an unsupported sharing role.');
 }
 
-export interface Version {
-  id: string;
-  diagramId: string;
-  versionNumber: number;
-  note: string | null;
-  data: DiagramData;
-  createdBy: string | null;
-  createdAt: string;
+export function readShare(data: Schemas['ShareResponse']) {
+  return { ...requireFields(data, 'id', 'shareToken'), role: readShareRole(data.role) };
 }
 
-export interface RestoreResult {
-  diagramId: string;
-  title: string;
-  diagramType: DiagramType;
-  data: DiagramData;
-  version: number;
-  updatedAt: string;
-  backupVersion: VersionSummary;
+export function readVersionSummary(data: Schemas['DiagramVersionSummaryResponse']) {
+  return requireFields(data, 'id', 'versionNumber', 'createdAt');
 }
+
+export function readVersion(data: Schemas['DiagramVersionResponse'] | undefined) {
+  const version = requireFields(data, 'versionNumber');
+  return { ...version, data: readDiagramData(version.data) };
+}
+
+export type TokenResponse = ReturnType<typeof readTokens>;
+export type UserResponse = ReturnType<typeof readUser>;
+export type Diagram = ReturnType<typeof readDiagram>;
+export type DiagramSummary = ReturnType<typeof readDiagramSummary>;
+export type DiagramPageData = ReturnType<typeof readDiagramPage>;
+export type Share = ReturnType<typeof readShare>;
+export type VersionSummary = ReturnType<typeof readVersionSummary>;
+export type Version = ReturnType<typeof readVersion>;

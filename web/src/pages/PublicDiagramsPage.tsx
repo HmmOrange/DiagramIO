@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
 import { api, errorMessage } from '../api/client';
-import type { DiagramSummary, Page } from '../api/types';
+import { readDiagramPage, type DiagramPageData } from '../api/types';
 import DiagramTable from '../components/DiagramTable';
 
 export default function PublicDiagramsPage() {
   const [pageNumber, setPageNumber] = useState(0);
-  const [page, setPage] = useState<Page<DiagramSummary> | null>(null);
+  const [page, setPage] = useState<DiagramPageData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api<Page<DiagramSummary>>(`/diagrams/public?page=${pageNumber}&size=20`, { auth: false })
-      .then((result) => {
-        setPage(result);
+    api.GET('/diagrams/public', { params: { query: { page: pageNumber, size: 20 } } })
+      .then(({ data }) => {
+        setPage(readDiagramPage(data));
         setError(null);
       })
       .catch((e) => setError(errorMessage(e)));
