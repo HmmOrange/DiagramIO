@@ -3,7 +3,6 @@ package com.diagramio.infrastructure.security;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.diagramio.infrastructure.security.AuthRateLimitProperties.EndpointLimit;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -13,6 +12,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import tools.jackson.databind.ObjectMapper;
 
 class AuthRateLimitFilterTest {
 

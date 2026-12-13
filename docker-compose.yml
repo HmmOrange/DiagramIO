@@ -1,54 +1,82 @@
 name: diagramio
 
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,size=64m,mode=1777
+
 services:
   postgres:
-    image: postgres:15-alpine
-    container_name: diagramio_db
+    image: &postgres-image postgres:15-alpine@sha256:d8b7ec839863b06e7767043b78fe457abac4a467d515669f33db72fa6a232f0d
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-root}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-secretpassword}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
       POSTGRES_DB: ${POSTGRES_DB:-diagram_app}
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-root} -d ${POSTGRES_DB:-diagram_app}"]
-      interval: 10s
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
       timeout: 5s
       retries: 5
-    networks:
-      - diagramio
 
-  app:
-    build: .
-    image: diagramio-app
-    container_name: diagramio_app
-    restart: unless-stopped
+  db-init:
+    <<: *hardened
+    image: *postgres-image
+    user: postgres
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      # Trong mạng Docker, DB được gọi bằng tên service "postgres" và cổng bên trong 5432
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB:-diagram_app}
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:?MIGRATOR_DB_PASSWORD is required}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD is required}
+    volumes:
+      - ./deploy/db/roles.sql:/roles.sql:ro
+    command: ["psql", "-X", "--single-transaction", "-v", "ON_ERROR_STOP=1", "-f", "/roles.sql"]
+
+  migrate:
+    <<: *hardened
+    image: flyway/flyway:11.14.1@sha256:ba032dc3fc4510694e1d096e2491ef562e42170ed91eec66ee5377b1124913d8
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-diagram_app}
+      FLYWAY_USER: diagramio_migrator
+      FLYWAY_PASSWORD: ${MIGRATOR_DB_PASSWORD:?MIGRATOR_DB_PASSWORD is required}
+      FLYWAY_REPORT_ENABLED: "false"
+    volumes:
+      - ./src/main/resources/db/migration:/flyway/sql:ro
+      - ./deploy/db/callbacks:/flyway/callbacks:ro
+    command: ["-locations=filesystem:/flyway/sql,filesystem:/flyway/callbacks", "migrate"]
+
+  app:
+    <<: *hardened
+    build: .
+    restart: unless-stopped
+    mem_limit: 768m
+    cpus: 1.0
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-diagram_app}
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-root}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-secretpassword}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD is required}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
-    ports:
-      - "${APP_PORT:-8080}:8080"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/api/v1/health || exit 1"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/v1/health"]
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 30s
-    networks:
-      - diagramio
 
 volumes:
   postgres_data:
-
-networks:
-  diagramio:
-    driver: bridge

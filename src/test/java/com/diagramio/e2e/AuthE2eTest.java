@@ -14,6 +14,11 @@ import org.junit.jupiter.api.Test;
 
 class AuthE2eTest extends E2eTestBase {
 
+    @Test
+    void legacySampleCredentialsCannotLogInAfterMigration() {
+        assertError(login("uet@gmail.com", "uet123456"), 401);
+    }
+
     // ------------------------------------------------------------------ register
 
     @Test
@@ -123,6 +128,16 @@ class AuthE2eTest extends E2eTestBase {
         String u = "u" + uniq();
         Res r = register(u, u + "@e2e.test", "short1");
         assertError(r, 400);
+    }
+
+    @Test
+    void registrationEnforcesBcryptLimitInUtf8Bytes() {
+        String name = "u" + uniq();
+        String email = name + "@e2e.test";
+        String password = "ắ".repeat(24);
+        assertError(register(name, email, password + "a"), 400);
+        assertStatus(register(name, email, password), 201);
+        assertStatus(login(email, password), 200);
     }
 
     @Test

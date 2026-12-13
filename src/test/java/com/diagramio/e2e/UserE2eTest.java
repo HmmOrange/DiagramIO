@@ -113,6 +113,15 @@ class UserE2eTest extends E2eTestBase {
     }
 
     @Test
+    void changePasswordRejectsMoreThan72Utf8BytesAndKeepsOldPassword() {
+        Actor a = registerAndLogin();
+        Res r = patch(API + "/users/me/password").bearer(a.accessToken())
+                .json(obj("currentPassword", PASSWORD, "newPassword", "ắ".repeat(25))).send();
+        assertError(r, 400);
+        assertStatus(login(a.email(), PASSWORD), 200);
+    }
+
+    @Test
     void changePasswordTooShortNewPasswordReturns400() {
         Actor a = registerAndLogin();
         Res r = patch(API + "/users/me/password").bearer(a.accessToken())

@@ -1,0 +1,3 @@
+# Two historic occurrences of the same dummy signing key in unit tests.
+7c6bf5f7a3c2afc4e9c3f764caf5c33d99620cb8:src/test/java/com/diagramio/infrastructure/security/JwtTokenProviderTest.java:generic-api-key:17
+5d8d782d702dbb52e2c81a062693da25c4026492:src/test/java/com/diagramio/infrastructure/security/JwtAuthenticationFilterTest.java:generic-api-key:24

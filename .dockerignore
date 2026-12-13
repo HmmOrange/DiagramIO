@@ -1,12 +1,6 @@
-# Chỉ cần pom.xml và src/ để build image
-target/
-.git/
-.vscode/
-.idea/
-docs/
-*.md
-*.log
-
-# Không đưa bí mật vào image (cấu hình được truyền qua docker-compose.yml)
-.env
-.env.*
+# Chỉ gửi các đầu vào của Maven cho Docker builder.
+**
+!pom.xml
+!src/main/**
+**/.env
+**/.env.*

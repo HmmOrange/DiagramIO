@@ -8,9 +8,9 @@ import com.diagramio.infrastructure.security.AuthRateLimiter;
 import com.diagramio.infrastructure.security.JwtAuthenticationFilter;
 import com.diagramio.infrastructure.security.JwtTokenProvider;
 import com.diagramio.infrastructure.security.ShareTokenAuthenticationFilter;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,6 +24,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Bảo mật: stateless, endpoint công khai được mở, còn lại phải xác thực.
@@ -40,11 +41,7 @@ public class SecurityConfig {
             "/api/v1/auth/register",
             "/api/v1/auth/login",
             "/api/v1/auth/refresh-token",
-            "/api/v1/shares/**",
-            "/v3/api-docs/**",
-            "/v3/api-docs.yaml",
-            "/swagger-ui.html",
-            "/swagger-ui/**"
+            "/api/v1/shares/**"
     };
 
     @Bean
@@ -57,16 +54,25 @@ public class SecurityConfig {
                                                    AuthRateLimiter authRateLimiter,
                                                    JwtTokenProvider jwtTokenProvider,
                                                    ShareService shareService,
+                                                   @Value("${springdoc.api-docs.enabled:true}") boolean apiDocsEnabled,
+                                                   @Value("${springdoc.swagger-ui.enabled:true}") boolean swaggerUiEnabled,
                                                    ObjectMapper objectMapper)
             throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(e -> e.authenticationEntryPoint(jsonUnauthorizedEntryPoint(objectMapper)))
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/diagrams/*").permitAll()
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(auth -> {
+                    if (apiDocsEnabled) {
+                        auth.requestMatchers("/v3/api-docs/**", "/v3/api-docs.yaml").permitAll();
+                    }
+                    if (swaggerUiEnabled) {
+                        auth.requestMatchers("/swagger-ui.html", "/swagger-ui/**").permitAll();
+                    }
+                    auth.requestMatchers(PUBLIC_ENDPOINTS).permitAll()
+                            .requestMatchers(HttpMethod.GET, "/api/v1/diagrams/*").permitAll()
+                            .anyRequest().authenticated();
+                })
                 .addFilterBefore(new AuthRateLimitFilter(authRateLimiter, objectMapper,
                                 jsonTooManyRequestsHandler(objectMapper)),
                         UsernamePasswordAuthenticationFilter.class)
