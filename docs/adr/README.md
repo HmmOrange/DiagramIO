@@ -47,7 +47,7 @@ Người phụ trách theo [PLAN.md](../../claude/PLAN.md): A là triển khai v
 | [008](008-etag-304.md) | ETag và 304 cho đọc sơ đồ | Proposed | C | P2 |
 | [009](009-gzip.md) | Gzip phản hồi | Proposed | A | P2 |
 | [010](010-refresh-token-family.md) | Refresh token family và phát hiện dùng lại | Proposed | C | P1 |
-| [011](011-gioi-han-body-413.md) | Trả 413 trước khi parse body | Proposed | A | P0 |
+| [011](011-gioi-han-body-413.md) | Trả 413 trước khi parse body | Accepted | A | P0 |
 | [012](012-file-deploy-va-secret.md) | File deploy và quản lý secret | Accepted | A | P0 |
 | [013](013-cors-allowlist.md) | CORS allowlist | Proposed | A | P1 |
 | [014](014-restore-an-toan.md) | Snapshot để restore an toàn | Proposed | B | P2 |

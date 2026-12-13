@@ -1,0 +1,119 @@
+"""Sinh notebooks/diagramio-deploy.ipynb với Python 3, không cần chạy Jupyter."""
+import json
+from pathlib import Path
+
+
+def cell(kind, text):
+    data = {"cell_type": kind, "metadata": {}, "source": text.strip().splitlines(keepends=True)}
+    if kind == "code":
+        data.update(execution_count=None, outputs=[])
+    return data
+
+
+cells = [
+    cell("markdown", """
+# DiagramIO · Kiểm chứng triển khai
+
+## ADR-011 · Giới hạn request body
+
+Chạy từ thư mục repo hoặc `notebooks/` với Python 3 và `requests`. Dùng môi trường A riêng,
+không chạy trên hệ thống đang phục vụ người dùng. Chuẩn bị `.env` theo README rồi chạy
+
+```sh
+docker compose -p a -f docker-compose.yml -f docker-compose.a.yml up --build --wait
+```
+
+Gửi cùng một body 3 MiB qua hai đường và hai cách truyền. Mong đợi HTTP 413 và JSON
+đúng cấu trúc ngay cả khi body bắt đầu bằng một đối tượng JSON hoàn chỉnh.
+"""),
+    cell("code", """
+import os
+from pathlib import Path
+import subprocess
+import sys
+import requests
+
+root = Path.cwd()
+if root.name == "notebooks":
+    root = root.parent
+sys.path.insert(0, str(root / "notebooks/tools"))
+import bench_meta as bm
+
+compose = ["docker", "compose", "-p", "a", "-f", "docker-compose.yml", "-f", "docker-compose.a.yml"]
+log = os.getenv("A_APP_LOG")
+app_log = (Path(log).read_text(encoding="utf8", errors="replace") if log else
+           subprocess.check_output(compose + ["logs", "--no-color", "app"], cwd=root, encoding="utf8"))
+flags = bm.flags_from_log(app_log)
+bm.check_flags({}, flags)
+ports = {k: int(os.getenv(f"A_{k}_PORT", default))
+         for k, default in (("APP", 18080), ("GATEWAY", 18082), ("MANAGEMENT", 18081))}
+urls = {k: f"http://127.0.0.1:{port}" for k, port in ports.items()}
+print(ports, flags)
+"""),
+    cell("code", """
+path = "/api/v1/auth/login"
+payload = b"{}" + b" " * (3 * 1024 * 1024 - 2)
+
+def probe(target, chunked):
+    chunks = (payload[i:i+16384] for i in range(0, len(payload), 16384))
+    r = requests.post(urls[target] + path + "?probe=1", timeout=15, allow_redirects=False,
+                      headers={"Content-Type": "application/json"}, data=chunks if chunked else payload)
+    if chunked:
+        assert r.request.headers["Transfer-Encoding"] == "chunked"
+    else:
+        assert int(r.request.headers["Content-Length"]) == len(payload)
+    assert r.status_code == 413 and r.headers["Content-Type"].startswith("application/json")
+    error = r.json()
+    assert error["path"] == path and error["status"] == 413 and error["timestamp"]
+    assert error["error"] == "Payload Too Large"
+    assert error["message"] == "Request body exceeds 2162688 bytes"
+
+def batch(n):
+    for target in ("APP", "GATEWAY"):
+        for chunked in (False, True):
+            for _ in range(n):
+                probe(target, chunked)
+
+batch(2)  # làm nóng cả bốn trường hợp
+"""),
+    cell("markdown", """
+### Heap JVM
+
+Ghi tổng heap đang dùng từ Prometheus sau từng đợt. Mẫu tức thời có thể tăng trước khi GC chạy.
+Nếu chạy JAR riêng trên máy có JDK, có thể đặt `A_APP_LOG` trỏ tới log khởi động và
+`A_TEST_JVM_PID` trỏ tới đúng JVM thử nghiệm để yêu cầu GC trước mỗi mẫu bằng `jcmd`.
+Chỉ so sánh các mẫu cùng chế độ. Số đo sau GC phản ánh bộ nhớ còn giữ lại, không đo đỉnh cấp phát.
+"""),
+    cell("code", """
+pid = os.getenv("A_TEST_JVM_PID")
+def heap_mib():
+    if pid:
+        assert pid.isdecimal()
+        subprocess.run(["jcmd", pid, "GC.run"], stdout=subprocess.PIPE, check=True, timeout=30)
+    r = requests.get(urls["MANAGEMENT"] + "/actuator/prometheus", timeout=10,
+                     headers={"Accept": "text/plain"})
+    r.raise_for_status()
+    values = [float(line.rsplit("}", 1)[1].split()[0]) for line in r.text.splitlines()
+              if line.startswith("jvm_memory_used_bytes{") and 'area="heap"' in line]
+    assert values, "Thiếu metric JVM heap"
+    return round(sum(values) / 2**20, 3)
+
+heap_mib()  # làm nóng endpoint đo
+samples = [heap_mib()]
+for _ in range(3):
+    batch(5)
+    samples.append(heap_mib())
+    print(f"{20 * (len(samples)-1)} request đạt 413, heap (MiB) {samples[-1]}")
+
+meta = bm.run_meta("ADR-011", flags, repo=root, body_bytes=len(payload), requests_413=60,
+                   heap_mib=samples, explicit_gc=bool(pid), ports=ports)
+print("Heap (MiB)", samples)
+print(bm.save_run_meta(root / "target/results/adr011", meta))
+"""),
+]
+
+if __name__ == "__main__":
+    output = Path(__file__).resolve().parents[1] / "diagramio-deploy.ipynb"
+    notebook = {"cells": cells, "nbformat": 4, "nbformat_minor": 4,
+                "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}}}
+    output.write_text(json.dumps(notebook, ensure_ascii=False, indent=1) + "\n", encoding="utf8")

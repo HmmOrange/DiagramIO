@@ -155,6 +155,23 @@ Profile `dev` đọc `.env` theo cú pháp Java Properties. Dùng giá trị hex
 - **Đổi mật khẩu trên volume đã tạo**. Dùng `docker compose exec postgres psql -U <admin> -d <db>`, chạy `\password <role>` cho role cần đổi, cập nhật biến tương ứng rồi chạy lại Compose. Các role là quản trị viên, `diagramio_migrator` và `diagramio_app`. Script chỉ đặt mật khẩu lúc tạo role. Nếu volume dùng mật khẩu mặc định cũ, đổi mật khẩu quản trị trước khi đưa vào sử dụng.
 - **Thêm bảng**. Cấp quyền cần thiết cho `diagramio_app` trong [afterMigrate.sql](deploy/db/callbacks/afterMigrate.sql). Xem [ADR-012](docs/adr/012-file-deploy-va-secret.md) để biết cách kiểm tra quyền.
 
+### Giới hạn request và môi trường kiểm thử của A
+
+API trả `413` dạng JSON khi toàn bộ body vượt **2.162.688 byte** (2 MiB + 64 KiB).
+Giới hạn riêng của `data` vẫn là 2 MiB. Nếu request vừa giới hạn HTTP nhưng `data` quá lớn,
+API trả `400`. Xem [ADR-011](docs/adr/011-gioi-han-body-413.md).
+
+Dùng file `.env` đã chuẩn bị ở trên và project riêng để thử cả đường trực tiếp lẫn qua Nginx.
+
+```sh
+docker compose -p a -f docker-compose.yml -f docker-compose.a.yml up --build --wait
+```
+
+Các cổng chỉ mở trên `127.0.0.1`. App dùng `18080`, Actuator dùng `18081`, Nginx dùng `18082`.
+Chạy [notebook triển khai](notebooks/diagramio-deploy.ipynb) với Python và `requests`.
+Nếu đổi cổng, đặt cùng biến `A_APP_PORT`, `A_MANAGEMENT_PORT`, `A_GATEWAY_PORT` trong môi trường
+của Compose và notebook. Dừng môi trường bằng `docker compose -p a -f docker-compose.yml -f docker-compose.a.yml down`.
+
 ### Thử API ở môi trường dev
 
 ```bash
