@@ -62,8 +62,10 @@ class ReadModelFlagsIntegrationTest {
     void seed() {
         diagramsOn = new DiagramRepositoryAdapter(diagramJpa, mapper, ReadModelProperties.allOn());
         diagramsOff = new DiagramRepositoryAdapter(diagramJpa, mapper, ReadModelProperties.allOff());
-        versionsOn = new DiagramVersionRepositoryAdapter(versionJpa, entityManager, ReadModelProperties.allOn());
-        versionsOff = new DiagramVersionRepositoryAdapter(versionJpa, entityManager, ReadModelProperties.allOff());
+        versionsOn = new DiagramVersionRepositoryAdapter(versionJpa, entityManager, ReadModelProperties.allOn(),
+                new DataFeatureProperties(false));
+        versionsOff = new DiagramVersionRepositoryAdapter(versionJpa, entityManager, ReadModelProperties.allOff(),
+                new DataFeatureProperties(false));
 
         Instant base = Instant.now().truncatedTo(ChronoUnit.MICROS);
         // Hai sơ đồ cùng updatedAt để kiểm thứ tự phá hòa bằng id giống nhau ở cả hai cách đọc

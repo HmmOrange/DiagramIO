@@ -18,10 +18,13 @@ public interface DiagramVersionJpaRepository extends JpaRepository<DiagramVersio
 
     Optional<DiagramVersionEntity> findByIdAndDiagramId(UUID id, UUID diagramId);
 
+    /** Như trên nhưng chiếu theo kiểu được truyền vào (DiagramVersionSummaryRow thì không đọc data). */
+    <T> Optional<T> findByIdAndDiagramId(UUID id, UUID diagramId, Class<T> type);
+
     @Query("select coalesce(max(v.versionNumber), 0) from DiagramVersionEntity v where v.diagramId = :diagramId")
     int maxVersionNumber(@Param("diagramId") UUID diagramId);
 
     /** SELECT ... FOR UPDATE: chờ đến khi giao dịch đang giữ dòng sơ đồ commit hoặc rollback. */
-    @Query(value = "select id from diagrams where id = :diagramId for update", nativeQuery = true)
-    List<UUID> lockDiagramRow(@Param("diagramId") UUID diagramId);
+    @Query(value = "select version from diagrams where id = :diagramId for update", nativeQuery = true)
+    List<Integer> lockDiagramRow(@Param("diagramId") UUID diagramId);
 }

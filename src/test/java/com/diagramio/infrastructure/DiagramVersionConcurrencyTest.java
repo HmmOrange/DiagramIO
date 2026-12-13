@@ -9,6 +9,7 @@ import com.diagramio.domain.diagram.DiagramRepository;
 import com.diagramio.domain.diagram.DiagramType;
 import com.diagramio.domain.version.DiagramVersion;
 import com.diagramio.domain.version.DiagramVersionService;
+import com.diagramio.domain.version.DiagramVersionSummary;
 import com.diagramio.domain.version.RestoreResult;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -78,13 +79,15 @@ class DiagramVersionConcurrencyTest {
         List<RestoreResult> results = runConcurrently(10,
                 i -> () -> versionService.restore(diagram.getId(), snapshotA.id(), OWNER));
 
-        List<DiagramVersion> backups = results.stream().map(RestoreResult::backup)
+        List<DiagramVersionSummary> backups = results.stream().map(RestoreResult::backup)
                 .sorted((a, b) -> Integer.compare(a.versionNumber(), b.versionNumber()))
                 .toList();
         // Lần khôi phục đầu tiên sao lưu B; các lần sau sao lưu A (trạng thái lần trước để lại)
-        assertThat(backups.get(0).data().json()).contains("\"B\"");
-        assertThat(backups.subList(1, backups.size())).allSatisfy(b -> assertThat(b.data().json()).contains("\"A\""));
-        assertThat(backups).extracting(DiagramVersion::versionNumber)
+        assertThat(versionService.getVersion(diagram.getId(), backups.get(0).id(), OWNER).data().json())
+                .contains("\"B\"");
+        assertThat(backups.subList(1, backups.size())).allSatisfy(b -> assertThat(
+                versionService.getVersion(diagram.getId(), b.id(), OWNER).data().json()).contains("\"A\""));
+        assertThat(backups).extracting(DiagramVersionSummary::versionNumber)
                 .isEqualTo(IntStream.rangeClosed(2, 11).boxed().toList());
 
         Diagram restored = diagramRepository.findById(diagram.getId()).orElseThrow();

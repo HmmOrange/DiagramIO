@@ -86,4 +86,6 @@ app:
       access: true    # APP_FEATURES_READMODEL_ACCESS: kiểm quyền không đọc data
       list: true      # APP_FEATURES_READMODEL_LIST: danh sách sơ đồ không đọc data
       versions: true  # APP_FEATURES_READMODEL_VERSIONS: lịch sử phiên bản không đọc data
+    data:
+      snapshot-db-copy: true  # APP_FEATURES_DATA_SNAPSHOTDBCOPY: snapshot/restore chép JSONB trong DB
 
