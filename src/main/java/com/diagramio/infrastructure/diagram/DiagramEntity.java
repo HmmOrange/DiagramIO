@@ -2,24 +2,39 @@ package com.diagramio.infrastructure.diagram;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import org.springframework.data.domain.Persistable;
 
 @Entity
 @Table(name = "diagrams")
-public class DiagramEntity {
+public class DiagramEntity implements Persistable<UUID> {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    /**
+     * Id do ứng dụng cấp nên không thể suy ra "mới" từ id null, còn @Version luôn khác null (domain đặt
+     * version 1) nên Spring Data chọn merge (thêm một SELECT, sơ đồ mới bị báo xung đột phiên bản) và
+     * Hibernate coi entity là detached khi persist. {@link #markNew()} cho adapter chọn persist: tạm bỏ
+     * version để Hibernate thấy entity là mới, {@link #restoreInitialVersion()} đặt lại ngay trước khi ghi.
+     * Mặc định false để cập nhật đi đường merge.
+     */
+    @Transient
+    private boolean isNew;
+
+    @Transient
+    private Integer initialVersion;
 
     @Column(name = "title")
     private String title;
@@ -49,8 +64,33 @@ public class DiagramEntity {
     @Column(name = "updated_at")
     private Instant updatedAt;
 
+    @Override
     public UUID getId() {
         return id;
+    }
+
+    @Override
+    public boolean isNew() {
+        return isNew;
+    }
+
+    public void markNew() {
+        this.isNew = true;
+        this.initialVersion = version;
+        this.version = null;
+    }
+
+    @PrePersist
+    void restoreInitialVersion() {
+        if (version == null) {
+            version = initialVersion;
+        }
+    }
+
+    @PostLoad
+    @PostPersist
+    void markNotNew() {
+        this.isNew = false;
     }
 
     public void setId(UUID id) {

@@ -1,5 +1,6 @@
 package com.diagramio.domain.auth;
 
+import com.diagramio.domain.IdGenerator;
 import com.diagramio.domain.TransactionRunner;
 import com.diagramio.domain.exception.ConflictException;
 import com.diagramio.domain.exception.UnauthorizedException;
@@ -29,6 +30,7 @@ public class AuthService {
     private final TransactionRunner transactionRunner;
     private final Duration refreshTokenTtl;
     private final Clock clock;
+    private final IdGenerator ids;
 
     public AuthService(UserRepository userRepository,
                        RefreshTokenRepository refreshTokenRepository,
@@ -36,7 +38,8 @@ public class AuthService {
                        TokenIssuer tokenIssuer,
                        TransactionRunner transactionRunner,
                        Duration refreshTokenTtl,
-                       Clock clock) {
+                       Clock clock,
+                       IdGenerator ids) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordHasher = passwordHasher;
@@ -44,6 +47,7 @@ public class AuthService {
         this.transactionRunner = transactionRunner;
         this.refreshTokenTtl = refreshTokenTtl;
         this.clock = clock;
+        this.ids = ids;
     }
 
     public User register(String username, String email, String rawPassword) {
@@ -54,7 +58,7 @@ public class AuthService {
         if (userRepository.existsByUsername(username)) {
             throw new ConflictException("Username is already taken");
         }
-        User user = new User(UUID.randomUUID(), username, normalizedEmail, passwordHasher.hash(rawPassword),
+        User user = new User(ids.next(), username, normalizedEmail, passwordHasher.hash(rawPassword),
                 clock.instant());
         return userRepository.save(user);
     }
@@ -99,7 +103,7 @@ public class AuthService {
         String rawRefreshToken = generateRefreshToken();
         Instant expiresAt = clock.instant().plus(refreshTokenTtl);
         refreshTokenRepository.save(
-                new RefreshToken(UUID.randomUUID(), user.id(), hash(rawRefreshToken), expiresAt, false));
+                new RefreshToken(ids.next(), user.id(), hash(rawRefreshToken), expiresAt, false));
         return new AuthTokens(tokenIssuer.issueAccessToken(user), rawRefreshToken);
     }
 

@@ -48,8 +48,9 @@ class DiagramVersionServiceTest {
             return work.get();
         }
     };
+    private static final UUID GENERATED_ID = UUID.fromString("01900000-0000-7000-8000-000000000003");
     private final DiagramVersionService service = new DiagramVersionService(diagramRepository, versionRepository,
-            inlineTransaction, Clock.fixed(NOW, ZoneOffset.UTC));
+            inlineTransaction, Clock.fixed(NOW, ZoneOffset.UTC), () -> GENERATED_ID);
 
     private final UUID ownerId = UUID.randomUUID();
     private final UUID diagramId = UUID.randomUUID();
@@ -96,7 +97,7 @@ class DiagramVersionServiceTest {
         assertThat(created.note()).isEqualTo("Bản thiết kế ERD Pha 1");
         assertThat(created.createdBy()).isEqualTo(ownerId);
         assertThat(created.createdAt()).isEqualTo(NOW);
-        assertThat(created.id()).isNotNull();
+        assertThat(created.id()).isEqualTo(GENERATED_ID);
     }
 
     @Test

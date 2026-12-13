@@ -97,7 +97,7 @@ class DiagramVersionConcurrencyTest {
 
     private Diagram newDiagram(DiagramData data) {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        return diagramRepository.save(new Diagram(null, "race", DiagramType.ERD, data, 1, false, SEED_USER, SEED_USER, now, now));
+        return diagramRepository.insert(new Diagram(UUID.randomUUID(), "race", DiagramType.ERD, data, 1, false, SEED_USER, SEED_USER, now, now));
     }
 
     /** Chạy n tác vụ cùng một thời điểm và trả về kết quả; ném lỗi nếu có tác vụ thất bại. */

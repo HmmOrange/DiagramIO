@@ -6,6 +6,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface DiagramRepository {
+    /** Thêm sơ đồ mới; id do domain cấp sẵn. Ghi trùng id sẽ báo lỗi, không ghi đè. */
+    Diagram insert(Diagram diagram);
+
+    /** Cập nhật sơ đồ đã có theo version lạc quan; đã bị sửa trước đó thì ném OptimisticLockConflictException. */
     Diagram save(Diagram diagram);
 
     Optional<Diagram> findById(UUID id);

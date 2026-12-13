@@ -31,6 +31,7 @@ import org.mockito.InOrder;
 class AuthServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-10-22T10:00:00Z");
+    private static final UUID GENERATED_ID = UUID.fromString("01900000-0000-7000-8000-000000000001");
     private static final User USER = new User(UUID.randomUUID(), "uet", "uet@gmail.com", "hashed:secret",
             NOW.minus(Duration.ofDays(30)));
 
@@ -72,7 +73,7 @@ class AuthServiceTest {
         };
         TokenIssuer tokenIssuer = user -> "access-for-" + user.username();
         authService = new AuthService(userRepository, refreshTokenRepository, passwordHasher, tokenIssuer,
-                recordingTransaction, Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC));
+                recordingTransaction, Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC), () -> GENERATED_ID);
 
         when(userRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(refreshTokenRepository.save(any())).thenAnswer(inv -> {
@@ -87,7 +88,7 @@ class AuthServiceTest {
     void registerHashesPasswordAndNormalizesEmail() {
         User created = authService.register("minh", "  Minh@Gmail.COM ", "secret123");
 
-        assertThat(created.id()).isNotNull();
+        assertThat(created.id()).isEqualTo(GENERATED_ID);
         assertThat(created.email()).isEqualTo("minh@gmail.com");
         assertThat(created.passwordHash()).isEqualTo("hashed:secret123");
         assertThat(created.createdAt()).isEqualTo(NOW);

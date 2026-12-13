@@ -1,5 +1,6 @@
 package com.diagramio.domain.share;
 
+import com.diagramio.domain.IdGenerator;
 import com.diagramio.domain.access.Caller;
 import com.diagramio.domain.access.DiagramAccess;
 import com.diagramio.domain.access.DiagramAccessInfo;
@@ -27,12 +28,15 @@ public class ShareService {
     private final DiagramShareRepository shareRepository;
     private final DiagramRepository diagramRepository;
     private final DiagramAccess access;
+    private final IdGenerator ids;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    public ShareService(DiagramShareRepository shareRepository, DiagramRepository diagramRepository) {
+    public ShareService(DiagramShareRepository shareRepository, DiagramRepository diagramRepository,
+                        IdGenerator ids) {
         this.shareRepository = Objects.requireNonNull(shareRepository, "shareRepository must not be null");
         this.diagramRepository = Objects.requireNonNull(diagramRepository, "diagramRepository must not be null");
         this.access = new DiagramAccess(diagramRepository);
+        this.ids = Objects.requireNonNull(ids, "ids must not be null");
     }
 
     /**
@@ -50,7 +54,7 @@ public class ShareService {
         DiagramAccessInfo diagram = access.requireAccess(diagramId, caller, Permission.MANAGE);
 
         DiagramShare share = new DiagramShare(
-                UUID.randomUUID(),
+                ids.next(),
                 diagram.id(),
                 generateUniqueToken(),
                 role,

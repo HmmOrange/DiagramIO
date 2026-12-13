@@ -1,5 +1,6 @@
 package com.diagramio.config;
 
+import com.diagramio.domain.IdGenerator;
 import com.diagramio.domain.TransactionRunner;
 import com.diagramio.domain.diagram.DiagramRepository;
 import com.diagramio.domain.version.DiagramVersionRepository;
@@ -18,7 +19,9 @@ public class DiagramVersionConfig {
     public DiagramVersionService diagramVersionService(DiagramRepository diagramRepository,
                                                        DiagramVersionRepository versionRepository,
                                                        TransactionRunner transactionRunner,
-                                                       Clock clock) {
-        return new DiagramVersionService(diagramRepository, versionRepository, transactionRunner, clock);
+                                                       Clock clock,
+                                                       IdGenerator ids) {
+        return new DiagramVersionService(diagramRepository, versionRepository, transactionRunner, clock,
+                ids);
     }
 }

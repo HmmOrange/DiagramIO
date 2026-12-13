@@ -39,6 +39,7 @@ class ShareServiceTest {
 
     private ShareService shareService;
 
+    private static final UUID GENERATED_ID = UUID.fromString("01900000-0000-7000-8000-000000000002");
     private final UUID ownerId = UUID.randomUUID();
     private final UUID otherUserId = UUID.randomUUID();
     private final UUID diagramId = UUID.randomUUID();
@@ -47,7 +48,7 @@ class ShareServiceTest {
 
     @BeforeEach
     void setUp() {
-        shareService = new ShareService(shareRepository, diagramRepository);
+        shareService = new ShareService(shareRepository, diagramRepository, () -> GENERATED_ID);
         sampleDiagram = new Diagram(
                 diagramId,
                 "Sơ đồ lớp BTL",
@@ -113,6 +114,7 @@ class ShareServiceTest {
         DiagramShare created = shareService.createShare(diagramId, ShareRole.VIEW, Caller.user(ownerId));
 
         assertThat(created).isNotNull();
+        assertThat(created.getId()).isEqualTo(GENERATED_ID);
         assertThat(created.getDiagramId()).isEqualTo(diagramId);
         assertThat(created.getRole()).isEqualTo(ShareRole.VIEW);
         assertThat(created.getShareToken()).isNotBlank();
