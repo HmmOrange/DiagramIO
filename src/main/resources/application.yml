@@ -1,6 +1,9 @@
 spring:
   application:
     name: diagramio
+  jackson:
+    # Giữ quy ước JSON của API v1 khi chuyển sang Jackson 3.
+    use-jackson2-defaults: true
   jpa:
     open-in-view: false
     hibernate:

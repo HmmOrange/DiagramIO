@@ -1,7 +1,9 @@
 package com.diagramio.infrastructure.security;
 
 import com.diagramio.domain.auth.PasswordHasher;
+import com.diagramio.domain.exception.InvalidInputException;
 import com.diagramio.domain.exception.ServiceBusyException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -50,7 +52,16 @@ public class BCryptPasswordHasher implements PasswordHasher {
 
     @Override
     public String hash(String rawPassword) {
-        return executeWithBulkhead(() -> encoder.encode(rawPassword));
+        return executeWithBulkhead(() -> {
+            if (rawPassword == null) {
+                throw new IllegalArgumentException("Password is required");
+            }
+            // BCrypt giới hạn theo byte, còn @Size trên DTO đếm ký tự.
+            if (rawPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
+                throw new InvalidInputException("Password must not exceed 72 UTF-8 bytes");
+            }
+            return encoder.encode(rawPassword);
+        });
     }
 
     @Override

@@ -58,7 +58,7 @@ class BCryptPasswordHasherTest {
     }
 
     @Test
-    void releasesPermitWhenUnderlyingEncoderThrows() {
+    void releasesPermitWhenHashingFails() {
         Semaphore semaphore = new Semaphore(1, true);
         BCryptPasswordHasher limitedHasher = new BCryptPasswordHasher(semaphore, Duration.ofMillis(10), 1L);
 

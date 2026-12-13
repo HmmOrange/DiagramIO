@@ -20,7 +20,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.test.context.TestPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * Black-box E2E base: boots the whole app on a random port against a real PostgreSQL
@@ -37,7 +37,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 public abstract class E2eTestBase {
 
     @ServiceConnection
-    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:15-alpine");
 
     static {
         postgres.start();

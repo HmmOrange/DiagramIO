@@ -43,7 +43,7 @@ services:
 
   migrate:
     <<: *hardened
-    image: flyway/flyway:10.20.1@sha256:88dfed741ab3f5604140e8106ad837579e0ff2efe53bf60a78b79ba6a851a658
+    image: flyway/flyway:11.14.1@sha256:ba032dc3fc4510694e1d096e2491ef562e42170ed91eec66ee5377b1124913d8
     depends_on:
       db-init:
         condition: service_completed_successfully
