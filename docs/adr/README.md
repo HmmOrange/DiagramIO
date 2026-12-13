@@ -67,6 +67,7 @@ Người phụ trách theo [PLAN.md](../../claude/PLAN.md): A là triển khai v
 | [023](023-refresh-rotation-nguyen-tu.md) | Refresh token rotation nguyên tử bằng `UPDATE` có điều kiện | Accepted | C | Nền cho ADR-010 |
 | [024](024-rate-limit-auth-va-bulkhead-bcrypt.md) | Rate limit `/auth/*` trong bộ nhớ và bulkhead cho BCrypt | Accepted | C | Sai khi nhiều instance, xem ADR-001 |
 | [025](025-mo-hinh-doc-nhe.md) | Mô hình đọc nhẹ cho danh sách và kiểm quyền, không đọc `data` | Accepted | B | |
+| [026](026-co-cho-toi-uu-da-co.md) | Cờ ablation cho các mô hình đọc nhẹ đã có, mặc định bật | Proposed | C | Bổ sung ADR-016; chờ integration test trên CI |
 
 ### Quyết định phải chốt trước khi làm
 

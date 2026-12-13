@@ -4,9 +4,11 @@ import com.diagramio.domain.exception.ConflictException;
 import com.diagramio.domain.version.DiagramVersion;
 import com.diagramio.domain.version.DiagramVersionRepository;
 import com.diagramio.domain.version.DiagramVersionSummary;
+import com.diagramio.infrastructure.ReadModelProperties;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
@@ -20,10 +22,13 @@ public class DiagramVersionRepositoryAdapter implements DiagramVersionRepository
 
     private final DiagramVersionJpaRepository jpaRepository;
     private final EntityManager entityManager;
+    private final ReadModelProperties readModel;
 
-    public DiagramVersionRepositoryAdapter(DiagramVersionJpaRepository jpaRepository, EntityManager entityManager) {
+    public DiagramVersionRepositoryAdapter(DiagramVersionJpaRepository jpaRepository, EntityManager entityManager,
+                                           ReadModelProperties readModel) {
         this.jpaRepository = jpaRepository;
         this.entityManager = entityManager;
+        this.readModel = Objects.requireNonNull(readModel, "readModel");
     }
 
     @Override
@@ -51,7 +56,15 @@ public class DiagramVersionRepositoryAdapter implements DiagramVersionRepository
     @Override
     public List<DiagramVersionSummary> findSummaries(UUID diagramId, int page, int size) {
         Pageable newestFirst = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "versionNumber"));
-        return jpaRepository.findByDiagramId(diagramId, newestFirst).stream()
+        if (!readModel.versions()) {
+            // Cờ tắt (ADR-026): như upstream, nạp snapshot kèm data rồi bỏ data. Vẫn giữ phân trang vì đó là hợp đồng API.
+            return jpaRepository.findByDiagramId(diagramId, newestFirst, DiagramVersionEntity.class).stream()
+                    .map(DiagramVersionEntity::toDomain)
+                    .map(v -> new DiagramVersionSummary(v.id(), v.versionNumber(), v.note(), v.createdBy(),
+                            v.createdAt()))
+                    .toList();
+        }
+        return jpaRepository.findByDiagramId(diagramId, newestFirst, DiagramVersionSummaryRow.class).stream()
                 .map(row -> new DiagramVersionSummary(row.id(), row.versionNumber(), row.note(), row.createdBy(),
                         row.createdAt()))
                 .toList();

@@ -10,8 +10,11 @@ import org.springframework.data.repository.query.Param;
 
 public interface DiagramVersionJpaRepository extends JpaRepository<DiagramVersionEntity, UUID> {
 
-    /** Chỉ SELECT các cột tóm tắt (không có data); thứ tự và trang do Pageable quy định. */
-    List<DiagramVersionSummaryRow> findByDiagramId(UUID diagramId, Pageable pageable);
+    /**
+     * Projection động: {@link DiagramVersionSummaryRow} để bỏ cột {@code data};
+     * {@link DiagramVersionEntity} khi tắt cờ {@code app.features.readmodel.versions} (ADR-026).
+     */
+    <T> List<T> findByDiagramId(UUID diagramId, Pageable pageable, Class<T> type);
 
     Optional<DiagramVersionEntity> findByIdAndDiagramId(UUID id, UUID diagramId);
 

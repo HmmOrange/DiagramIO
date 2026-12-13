@@ -49,4 +49,11 @@ app:
       refresh:
         ip-limit: 30
         principal-limit: 15
+  # Cờ đo ablation (ADR-016). Mọi cờ đều liệt kê ở đây để dòng log "Feature flags" luôn đủ.
+  features:
+    # Mô hình đọc nhẹ đã có từ trước (ADR-026): mặc định bật; false = đọc như upstream (nạp cả data)
+    readmodel:
+      access: true    # APP_FEATURES_READMODEL_ACCESS: kiểm quyền không đọc data
+      list: true      # APP_FEATURES_READMODEL_LIST: danh sách sơ đồ không đọc data
+      versions: true  # APP_FEATURES_READMODEL_VERSIONS: lịch sử phiên bản không đọc data
 

@@ -31,6 +31,14 @@ LOG_PREFIX = "Feature flags (app.features): "
 _LOG_RE = re.compile(re.escape(LOG_PREFIX) + r"(\{.*\})\s*$")
 # Giá trị coi là "tắt" khi so cờ mong muốn với cờ app báo; cờ không xuất hiện trong log = mặc định = tắt
 _OFF_VALUES = {"false", "off", "none", "disabled", "0", ""}
+# Các cờ mặc định bật trong application.yml (ADR-026). Notebook pha 2 đo trên nền này nên không cần lặp lại;
+# notebook đo ablation từ upstream dùng UPSTREAM_FLAGS để tắt cả ba cờ.
+DEFAULT_ON_FLAGS = {
+    "readmodel.access": True,
+    "readmodel.list": True,
+    "readmodel.versions": True,
+}
+UPSTREAM_FLAGS = {flag: False for flag in DEFAULT_ON_FLAGS}
 
 
 def env_var(flag):
@@ -67,16 +75,21 @@ def _normalize(value):
     return "off" if text in _OFF_VALUES else text
 
 
-def check_flags(expected, actual):
-    """Dừng nếu cờ app báo khác cờ muốn đo. Cờ có trong app mà không có trong `expected` phải đang tắt."""
-    expected_keys = {flag.replace("-", ""): flag for flag in expected}
+def check_flags(expected, actual, *, defaults=DEFAULT_ON_FLAGS):
+    """Dừng nếu cờ app báo khác cờ muốn đo (gộp `defaults` rồi ghi đè bằng `expected`).
+
+    Cờ không có trong cả `defaults` lẫn `expected` phải đang tắt trong `actual`.
+    """
+    merged = {flag.replace("-", ""): (flag, value) for flag, value in (defaults or {}).items()}
+    for flag, value in expected.items():
+        merged[flag.replace("-", "")] = (flag, value)
     actual_keys = {flag.replace("-", ""): flag for flag in actual}
     problems = []
-    for key in sorted(set(expected_keys) | set(actual_keys)):
-        want = _normalize(expected[expected_keys[key]]) if key in expected_keys else "off"
+    for key in sorted(set(merged) | set(actual_keys)):
+        want = _normalize(merged[key][1]) if key in merged else "off"
         got = _normalize(actual[actual_keys[key]]) if key in actual_keys else "off"
         if want != got:
-            name = expected_keys.get(key) or actual_keys.get(key)
+            name = merged[key][0] if key in merged else actual_keys[key]
             problems.append(f"{name}: muốn {want}, app đang {got}")
     if problems:
         raise AssertionError("cấu hình app khác cấu hình muốn đo: " + "; ".join(problems))
@@ -146,15 +159,26 @@ def _selftest():
     except ValueError:
         pass
 
-    check_flags({"etag.enabled": True, "data.snapshotdbcopy": True}, actual)
-    check_flags({}, {})                                   # C0: app không báo cờ nào
-    check_flags({"cache.mode": "off"}, {})                # tắt tường minh = không đặt
-    check_flags({}, {"etag.enabled": "false"})            # app có cờ nhưng đang tắt
-    for expected, got in (({"etag.enabled": True}, {}),                 # quên truyền env vào container
-                          ({}, {"etag.enabled": "true"}),               # còn sót cờ từ lượt trước
-                          ({"cache.mode": "redis"}, {"cache.mode": "caffeine"})):
+    check_flags({"etag.enabled": True, "data.snapshotdbcopy": True}, actual, defaults={})
+    check_flags({}, {}, defaults={})                      # không có cờ mặc định bật
+    check_flags({"cache.mode": "off"}, {}, defaults={})   # tắt tường minh = không đặt
+    check_flags({}, {"etag.enabled": "false"}, defaults={})
+
+    # Mốc pha 2 (mặc định readmodel.* = true) và mốc upstream (UPSTREAM_FLAGS)
+    phase2_actual = {flag: "true" for flag in DEFAULT_ON_FLAGS}
+    check_flags({}, phase2_actual)
+    check_flags({"etag.enabled": True}, {**phase2_actual, "etag.enabled": "true"})
+    check_flags(UPSTREAM_FLAGS, {flag: "false" for flag in DEFAULT_ON_FLAGS})
+    check_flags({**UPSTREAM_FLAGS, "readmodel.access": True},
+                {"readmodel.access": "true", "readmodel.list": "false", "readmodel.versions": "false"})
+
+    for expected, got, defs in (
+            ({"etag.enabled": True}, phase2_actual, DEFAULT_ON_FLAGS),         # quên truyền env vào container
+            ({}, {**phase2_actual, "etag.enabled": "true"}, DEFAULT_ON_FLAGS), # còn sót cờ pha 2 từ lượt trước
+            ({}, {**phase2_actual, "readmodel.list": "false"}, DEFAULT_ON_FLAGS), # vô tình tắt nhầm cờ nền
+            ({"cache.mode": "redis"}, {"cache.mode": "caffeine"}, {})):
         try:
-            check_flags(expected, got)
+            check_flags(expected, got, defaults=defs)
             raise AssertionError(f"phải báo lệch: {expected} vs {got}")
         except AssertionError as error:
             assert "khác cấu hình" in str(error), error
