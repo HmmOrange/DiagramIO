@@ -21,7 +21,8 @@ class ArchitectureTest {
                         "org.springframework..",
                         "jakarta.persistence..",
                         "jakarta.servlet..",
-                        "org.hibernate..")
+                        "org.hibernate..",
+                        "io.micrometer..")
                 .because("tầng nghiệp vụ chỉ được dùng Java thuần")
                 .check(classes);
     }

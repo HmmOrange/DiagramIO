@@ -17,6 +17,36 @@ server:
   # Sau proxy/load balancer: dùng X-Forwarded-Host/Proto để ghép đúng địa chỉ bên ngoài (vd. shareUrl)
   forward-headers-strategy: framework
 
+# Actuator + Prometheus (ADR-015, khối của C). Management port riêng, không publish ra host;
+# Prometheus trong mạng Docker scrape app:8081/actuator/prometheus. Đổi port bằng MANAGEMENT_SERVER_PORT.
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        # Chỉ mở health và prometheus; không mở metrics, env, configprops, beans, heapdump, threaddump...
+        include: health, prometheus
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true # /actuator/health/liveness và /readiness (chỉ kiểm state app, không kiểm DB)
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      # Histogram để tính p95/p99 bằng histogram_quantile trên Prometheus (cộng được giữa nhiều instance).
+      # Dùng bucket mặc định của Micrometer (~60 mốc/series, mỗi bước ~20%) chứ không dùng vài mốc SLO thưa:
+      # p95 của API đọc chỉ vài ms, ETag/cache (ADR-008/006) cần thấy chênh lệch cỡ 1 ms trong khoảng này.
+      percentiles-histogram:
+        http.server.requests: true
+      # Giới hạn dải bucket để bớt số chuỗi thời gian
+      minimum-expected-value:
+        http.server.requests: 1ms
+      maximum-expected-value:
+        http.server.requests: 10s
+
 springdoc:
   # Sắp xếp khóa cố định để docs/openapi.yaml xuất lại không bị đổi thứ tự
   writer-with-order-by-keys: true

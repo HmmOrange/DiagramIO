@@ -1,0 +1,15 @@
+# Prometheus của C (ADR-015). Chạy bằng docker-compose.c.yml, profile "observability".
+global:
+  scrape_interval: 5s      # đủ dày cho một lượt đo ngắn bằng notebook
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: diagramio
+    metrics_path: /actuator/prometheus
+    # Tra DNS của service "app" trong mạng Docker: khi chạy nhiều replica (ADR-001,
+    # docker compose up --scale app=N) mỗi replica là một target riêng, không phải sửa file này.
+    dns_sd_configs:
+      - names: [app]
+        type: A
+        port: 8081
+        refresh_interval: 5s

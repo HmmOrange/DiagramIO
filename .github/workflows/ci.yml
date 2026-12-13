@@ -72,7 +72,7 @@ jobs:
           export SPRING_DATASOURCE_URL="jdbc:postgresql://$(docker port "$database" 5432/tcp)/postgres"
           export SPRING_DATASOURCE_USERNAME=postgres
           export SPRING_DATASOURCE_PASSWORD="$POSTGRES_PASSWORD"
-          java -jar target/diagramio-0.0.1-SNAPSHOT.jar --server.address=127.0.0.1 --server.port=18080 \
+          java -jar target/diagramio-0.0.1-SNAPSHOT.jar --server.address=127.0.0.1 --server.port=18080 --management.server.port=-1 \
             >target/openapi-app.log 2>&1 &
           app_pid=$!
 
