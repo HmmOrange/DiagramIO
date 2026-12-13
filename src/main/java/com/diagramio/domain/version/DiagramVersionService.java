@@ -1,5 +1,6 @@
 package com.diagramio.domain.version;
 
+import com.diagramio.domain.IdGenerator;
 import com.diagramio.domain.TransactionRunner;
 import com.diagramio.domain.access.Caller;
 import com.diagramio.domain.access.DiagramAccess;
@@ -29,16 +30,19 @@ public class DiagramVersionService {
     private final DiagramVersionRepository versionRepository;
     private final TransactionRunner transactionRunner;
     private final Clock clock;
+    private final IdGenerator ids;
 
     public DiagramVersionService(DiagramRepository diagramRepository,
                                  DiagramVersionRepository versionRepository,
                                  TransactionRunner transactionRunner,
-                                 Clock clock) {
+                                 Clock clock,
+                                 IdGenerator ids) {
         this.diagramRepository = diagramRepository;
         this.access = new DiagramAccess(diagramRepository);
         this.versionRepository = versionRepository;
         this.transactionRunner = transactionRunner;
         this.clock = clock;
+        this.ids = ids;
     }
 
     /** Một trang lịch sử, mới nhất trước, không kèm data. Kiểm tra quyền trước rồi mới kiểm tra page/size. */
@@ -97,7 +101,7 @@ public class DiagramVersionService {
 
     private DiagramVersion snapshot(Diagram diagram, String note, Caller caller) {
         int nextNumber = versionRepository.maxVersionNumber(diagram.getId()) + 1;
-        DiagramVersion version = new DiagramVersion(UUID.randomUUID(), diagram.getId(), nextNumber,
+        DiagramVersion version = new DiagramVersion(ids.next(), diagram.getId(), nextNumber,
                 diagram.getData(), note, caller.userId(), Instant.now(clock));
         return versionRepository.save(version);
     }
