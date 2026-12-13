@@ -15,6 +15,18 @@ permissions:
   contents: read
 
 jobs:
+  adr:
+    name: ADR checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v5
+
+      # Kiểm cấu trúc docs/adr theo ADR-017 (chỉ dùng thư viện chuẩn Python có sẵn trên runner)
+      - name: Check ADR structure
+        run: python3 scripts/check_adr.py
+
   build:
     name: Build & test
     runs-on: ubuntu-latest

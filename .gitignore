@@ -37,3 +37,7 @@ private/
 src/main/java/com/diagramio/cli/
 src/main/java/com/diagramio/config/UatHeaderAuthenticationFilter.java
 src/main/resources/db/migration/V3__add_diagram_updated_by.sql
+
+# 8. Temp folder cho agents
+claude/
+neon/
