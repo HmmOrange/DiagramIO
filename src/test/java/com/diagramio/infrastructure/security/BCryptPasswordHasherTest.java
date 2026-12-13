@@ -28,11 +28,9 @@ class BCryptPasswordHasherTest {
     }
 
     @Test
-    void seededSampleUserHashMatchesDocumentedPassword() {
-        // Hash trong V2__seed_sample_user.sql phải đăng nhập được bằng uet123456 như README ghi
-        String seededHash = "$2a$10$jqmc./tQysLyXTNGg8M4CeIlAO5GffLskOQWPRLjPYfLidU3fVWEO";
-
-        assertThat(hasher.matches("uet123456", seededHash)).isTrue();
+    void disabledPasswordMarkerNeverAuthenticates() {
+        assertThat(hasher.matches("uet123456", "!")).isFalse();
+        assertThat(hasher.matches("!", "!")).isFalse();
     }
 
     @Test

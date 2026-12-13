@@ -14,6 +14,11 @@ import org.junit.jupiter.api.Test;
 
 class AuthE2eTest extends E2eTestBase {
 
+    @Test
+    void legacySampleCredentialsCannotLogInAfterMigration() {
+        assertError(login("uet@gmail.com", "uet123456"), 401);
+    }
+
     // ------------------------------------------------------------------ register
 
     @Test
