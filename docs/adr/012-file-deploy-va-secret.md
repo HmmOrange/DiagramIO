@@ -19,7 +19,7 @@ Vì sơ đồ tham chiếu đến người dùng với `ON DELETE CASCADE`, xóa
    Gateway thuộc ADR-001. Có thể tạo nhiều replica app trong cấu hình cơ sở.
 2. Sau khi PostgreSQL sẵn sàng, `db-init` chạy [roles.sql](../../deploy/db/roles.sql) trong một transaction.
    Script kiểm tra mật khẩu DB riêng biệt, tạo các role còn thiếu và chuyển quyền sở hữu bảng từ quản trị viên cũ.
-   Container `migrate` dùng Flyway 11.14.1 với role `diagramio_migrator`.
+   Container `migrate` dùng Flyway 10.20.1 với role `diagramio_migrator`.
    [Callback](../../deploy/db/callbacks/afterMigrate.sql) cấp cho `diagramio_app` bốn quyền DML trên
    năm bảng nghiệp vụ. App chỉ khởi động sau khi migration thành công và Hibernate kiểm tra schema.
 3. [V5](../../src/main/resources/db/migration/V5__disable_sample_user.sql) thay hash của UUID mẫu bằng
@@ -32,8 +32,12 @@ Vì sơ đồ tham chiếu đến người dùng với `ON DELETE CASCADE`, xóa
    Các container app, db-init và migrate dùng root filesystem chỉ đọc, tmpfs cho `/tmp`, bỏ Linux
    capabilities và chặn nâng quyền. PostgreSQL lưu dữ liệu trong volume riêng.
 6. [CI](../../.github/workflows/ci.yml) quét lịch sử Git bằng Gitleaks và image app bằng Trivy.
-   CI thất bại nếu có phát hiện secret mới hoặc lỗ hổng mức CRITICAL đã có bản vá.
+   CI thất bại nếu Gitleaks phát hiện dấu hiệu lộ secret hoặc không hoàn tất được lần quét.
+   Gitleaks che giá trị secret trong log.
    Hai ngoại lệ Gitleaks trỏ tới đúng hai dòng khóa giả trong lịch sử unit test.
+   Trivy chỉ cảnh báo về lỗ hổng CRITICAL đã có bản vá. Nếu Trivy gặp lỗi hoặc không xuất được
+   image để quét, GitHub Actions cảnh báo riêng. Các cảnh báo này không chặn CI.
+   Build, test và kiểm tra triển khai vẫn phải đạt.
 
 ## Phương án đã cân nhắc
 
@@ -50,6 +54,8 @@ Vì sơ đồ tham chiếu đến người dùng với `ON DELETE CASCADE`, xóa
 - Volume cũ cần đúng tài khoản quản trị ban đầu. Đổi mật khẩu bằng `\password` trong PostgreSQL,
   cập nhật biến môi trường rồi khởi động lại các service liên quan. Xem [cách chạy](../../README.md#5-cách-chạy).
 - File Compose bổ sung mở cổng dev trên loopback. Khi dùng IDE, chạy migration trước khi chạy app.
+- Dự án giữ Spring Boot 3.4.5 và JUnit 5 để tương thích với phần Actuator của ADR-015.
+  Nhóm cần xem cảnh báo Trivy trước khi triển khai, kể cả khi CI đạt.
 
 ## Kiểm chứng
 
@@ -68,13 +74,18 @@ Tại [`aea37cc`](https://github.com/HmmOrange/DiagramIO/actions/runs/4910676401
 526 test backend, Playwright, healthcheck và quyền của app trong Compose. Trivy chặn image do
 11 phát hiện CRITICAL thuộc Tomcat, Spring Security và Spring MVC.
 
-Bản nâng cấp dùng Spring Boot 4.0.10 và JUnit 6. Trên PostgreSQL 15.20, bản mới đọc được sơ đồ
-và xác thực được access token do bản cũ phát hành. Refresh token cũ xoay được đúng một lần.
+Trước khi quay lại 3.4.5, nhóm đã thử Spring Boot 4.0.10 và JUnit 6. Trên PostgreSQL 15.20,
+bản mới đọc được sơ đồ và xác thực được access token do bản cũ phát hành.
+Refresh token cũ xoay được đúng một lần.
 Khi chạy lại JAR cũ, ứng dụng đọc được sơ đồ đã sửa và chấp nhận access token do bản mới cấp.
 Có thể quay lại image cũ với cùng schema V5 và khóa JWT.
 
-Sau nâng cấp, [CI tại `8278338`](https://github.com/HmmOrange/DiagramIO/actions/runs/49108104871)
+Với Spring Boot 4, [CI tại `8278338`](https://github.com/HmmOrange/DiagramIO/actions/runs/49108104871)
 đạt cả bốn job. Cả 528 test backend, 7 test frontend và 3 kịch bản Playwright đều đạt.
 Compose khởi động thành công với cấu hình production và quyền DB của app đúng như thiết kế.
 Gitleaks qua kiểm tra lịch sử Git. Trivy ghi nhận 0 lỗ hổng CRITICAL đã có bản vá
 trên cả Alpine và `app.jar` theo cấu hình quét của CI.
+
+Sau khi quay lại Spring Boot 3.4.5, kiểm tra JAR trên PostgreSQL 15.20 tại máy phát triển
+cho thấy `/actuator/prometheus` trả 200 ở cổng quản trị và 401 ở cổng ứng dụng khi chưa đăng nhập.
+OpenAPI xuất từ JAR khớp với `docs/openapi.yaml`. Chưa quét lại image cho bản này.

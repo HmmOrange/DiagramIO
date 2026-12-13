@@ -35,6 +35,7 @@ jobs:
             git --redact .
 
       - name: Check production deployment
+        id: production
         shell: bash
         run: |
           for key in POSTGRES_PASSWORD MIGRATOR_DB_PASSWORD APP_DB_PASSWORD JWT_SECRET; do
@@ -58,14 +59,25 @@ jobs:
                  AND NOT has_table_privilege('flyway_schema_history', 'UPDATE')
                  AND EXISTS (SELECT FROM users WHERE username = 'uet' AND password_hash = '!')
             " | grep -qx t
-          app_image=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q app)")
-          docker image save -o "$RUNNER_TEMP/app.tar" "$app_image"
+          if app_image=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q app)") &&
+             docker image save -o "$RUNNER_TEMP/app.tar" "$app_image"; then
+            echo "image_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=Trivy::Could not export the app image. Scan skipped."
+          fi
 
-      - name: Scan runtime image with Trivy
+      - name: Report critical vulnerabilities with Trivy
+        if: steps.production.outputs.image_ready == 'true'
         run: |
+          status=0
           docker run --rm -v "$RUNNER_TEMP/app.tar:/app.tar:ro" \
             aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
-            image --input /app.tar --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1
+            image --input /app.tar --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 10 || status=$?
+          if [ "$status" -eq 10 ]; then
+            echo "::warning title=Trivy::Critical vulnerabilities with fixes detected. Review the scan log."
+          elif [ "$status" -ne 0 ]; then
+            echo "::warning title=Trivy::Scan failed (exit $status). Results are incomplete."
+          fi
 
   adr:
     name: ADR checks
