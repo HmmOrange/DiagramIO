@@ -4,24 +4,61 @@
 - **Người phụ trách:** A
 - **Mục PLAN:** 13 (tầng 1, P1)
 - **Phụ thuộc:** ADR-017
-- **Cờ:** TODO
+- **Cờ:** Không có. Danh sách origin là cấu hình bảo mật, không phải tối ưu cần đo ablation.
 
 ## Bối cảnh
 
-TODO. Ghi chú từ PLAN.md: Cùng origin là chính (ADR-021); dev có allowlist; preflight qua `http.cors()`. Lên P0 nếu frontend chạy khác domain với API.
+Frontend và API được phục vụ cùng origin qua gateway (ADR-021). Khi dev, Vite proxy `/api`
+nên trình duyệt cũng thấy một origin. Backend trước đây chưa cấu hình CORS: trình duyệt chặn
+gọi từ origin khác, nhưng nếu sau này cần frontend ở domain riêng thì không có chỗ khai báo,
+và dễ bị "sửa nhanh" bằng `*`. Token đi trong header `Authorization` hoặc `X-Share-Token`,
+không dùng cookie.
 
 ## Quyết định
 
-TODO
+1. [SecurityConfig](../../src/main/java/com/diagramio/config/SecurityConfig.java) bật
+   `http.cors()` với một `CorsConfigurationSource` cho `/api/v1/**`. `CorsFilter` của Spring
+   Security chạy trước các filter xác thực, nên preflight `OPTIONS` không cần token và không
+   tính vào giới hạn đăng nhập.
+2. Danh sách lấy từ `app.cors.allowed-origins` (env `APP_CORS_ALLOWED_ORIGINS`, phân tách bằng
+   dấu phẩy). Mặc định rỗng, nên prod chỉ phục vụ cùng origin. Profile `dev` cho phép
+   `http://localhost:5173` và `http://127.0.0.1:5173`.
+3. Không chấp nhận `*`: app dừng khởi động nếu danh sách chứa `*`.
+4. Chỉ cho phép phương thức `GET, POST, PUT, PATCH, DELETE`; header `Authorization`,
+   `Content-Type`, `X-Share-Token`, `If-None-Match`; lộ `Retry-After`, `ETag`.
+   `allowCredentials=false`, preflight cache 1 giờ.
+5. Origin ngoài danh sách nhận `403` cho cả preflight lẫn request thật, không có header
+   `Access-Control-Allow-*`. Request cùng origin (Origin khớp Host sau `X-Forwarded-*`) không bị
+   coi là CORS.
 
 ## Phương án đã cân nhắc
 
-TODO
+| Phương án | Đánh đổi |
+|---|---|
+| Không cấu hình CORS | Chặn mặc định, nhưng preflight tới endpoint cần đăng nhập trả 401 và không có chỗ mở có kiểm soát |
+| `@CrossOrigin` / `WebMvcConfigurer.addCorsMappings` | Chạy sau Spring Security, preflight bị filter xác thực chặn trước |
+| Cho phép `*` | Đơn giản nhưng mở API cho mọi trang web, trái nguyên tắc allowlist |
+| CORS ở Nginx | Bỏ sót khi gọi thẳng app; phải lặp cấu hình ở hai nơi |
 
 ## Hệ quả
 
-TODO
+- Lỗi 403 của CORS là text `Invalid CORS request` của Spring, không theo khung `ErrorResponse`.
+  Trình duyệt không cho origin lạ đọc body nên không ảnh hưởng client hợp lệ.
+- Thêm header tùy biến mới cho client (ví dụ của ADR-008) thì phải thêm vào danh sách header.
+- Frontend ở domain khác chỉ cần đặt `APP_CORS_ALLOWED_ORIGINS`, không sửa code.
 
 ## Kiểm chứng
 
-TODO: kịch bản trong `notebooks/diagramio-deploy.ipynb`, điều kiện đạt, kết quả.
+[CorsConfigTest](../../src/test/java/com/diagramio/config/CorsConfigTest.java) (MockMvc, không cần DB)
+và [CorsE2eTest](../../src/test/java/com/diagramio/e2e/CorsE2eTest.java) (HTTP thật, Testcontainers)
+kiểm: preflight từ origin hợp lệ trả 200 không cần token; origin lạ và header ngoài danh sách
+trả 403; request cùng origin không bị chặn; `*` bị từ chối khi khởi động.
+[HealthControllerTest](../../src/test/java/com/diagramio/api/HealthControllerTest.java) kiểm mặc định
+không có allowlist thì chặn origin khác.
+
+Ngày 13/12/2026, JDK 21, Spring Boot 3.4.5 trên Windows: `CorsConfigTest` 7/7,
+`HealthControllerTest` 6/6, `ArchitectureTest` 4/4. Toàn bộ `./mvnw test`: 297 test, 0 lỗi
+ngoài 12 lớp E2E không chạy được vì máy đo không có Docker (gồm `CorsE2eTest`).
+
+TODO: chạy `CorsE2eTest` trên CI và kịch bản preflight trong `notebooks/diagramio-deploy.ipynb`
+(qua gateway), rồi chuyển trạng thái sang Accepted.
