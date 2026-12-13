@@ -55,6 +55,10 @@ public class DiagramVersionEntity {
         return entity;
     }
 
+    String data() {
+        return data;
+    }
+
     DiagramVersion toDomain() {
         return new DiagramVersion(id, diagramId, versionNumber, DiagramData.fromStorage(data), note, createdBy,
                 createdAt);
