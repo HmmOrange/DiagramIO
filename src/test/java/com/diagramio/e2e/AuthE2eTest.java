@@ -131,6 +131,16 @@ class AuthE2eTest extends E2eTestBase {
     }
 
     @Test
+    void registrationEnforcesBcryptLimitInUtf8Bytes() {
+        String name = "u" + uniq();
+        String email = name + "@e2e.test";
+        String password = "ắ".repeat(24);
+        assertError(register(name, email, password + "a"), 400);
+        assertStatus(register(name, email, password), 201);
+        assertStatus(login(email, password), 200);
+    }
+
+    @Test
     void registerTooLongPasswordReturns400() {
         String u = "u" + uniq();
         Res r = register(u, u + "@e2e.test", "a".repeat(73));
