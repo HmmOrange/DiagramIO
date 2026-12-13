@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -63,6 +64,9 @@ class JpaRepositoriesIntegrationTest {
 
     @Autowired
     private DiagramShareRepositoryAdapter shareRepository;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void savesAndReadsSnapshotsNewestFirst() {
@@ -132,6 +136,16 @@ class JpaRepositoriesIntegrationTest {
 
         assertThatThrownBy(() -> versionRepository.save(snapshot(diagram.getId(), 1)))
                 .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void idColumnsHaveNoDatabaseDefault() {
+        List<String> withDefault = jdbc.queryForList(
+                "SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' "
+                        + "AND column_name = 'id' AND column_default IS NOT NULL AND table_name <> 'flyway_schema_history'",
+                String.class);
+
+        assertThat(withDefault).isEmpty();
     }
 
     @Test
