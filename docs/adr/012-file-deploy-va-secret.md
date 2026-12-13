@@ -1,6 +1,6 @@
 # ADR-012: File deploy và quản lý secret
 
-- **Trạng thái:** Proposed
+- **Trạng thái:** Accepted
 - **Người phụ trách:** A
 - **Mục PLAN:** 12 (tầng 1, P0)
 - **Phụ thuộc:** ADR-017
@@ -72,3 +72,9 @@ Bản nâng cấp dùng Spring Boot 4.0.10 và JUnit 6. Trên PostgreSQL 15.20, 
 và xác thực được access token do bản cũ phát hành. Refresh token cũ xoay được đúng một lần.
 Khi chạy lại JAR cũ, ứng dụng đọc được sơ đồ đã sửa và chấp nhận access token do bản mới cấp.
 Có thể quay lại image cũ với cùng schema V5 và khóa JWT.
+
+Sau nâng cấp, [CI tại `8278338`](https://github.com/HmmOrange/DiagramIO/actions/runs/49108104871)
+đạt cả bốn job. Cả 528 test backend, 7 test frontend và 3 kịch bản Playwright đều đạt.
+Compose khởi động thành công với cấu hình production và quyền DB của app đúng như thiết kế.
+Gitleaks qua kiểm tra lịch sử Git. Trivy ghi nhận 0 lỗ hổng CRITICAL đã có bản vá
+trên cả Alpine và `app.jar` theo cấu hình quét của CI.
