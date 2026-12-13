@@ -87,8 +87,6 @@ Ràng buộc:
   - Thêm Micrometer vào đường đi của mọi request; histogram tăng số chuỗi thời gian theo
     (uri × method × status × bucket). Chi phí phải đo (xem Kiểm chứng).
   - Ai deploy mà publish port 8081 ra ngoài thì lộ metric; port này phải giữ nội bộ (A ghi vào ADR-012).
-  - `docker-compose.yml` bind `container_name` cố định, nên stack của C chưa chạy song song được với
-    stack của người khác cho tới khi A gỡ (ADR-012).
 - **Việc kéo theo:**
   - A: không publish 8081 trong compose deploy; có thể dùng `/actuator/health/readiness` cho ADR-002.
   - C: dùng Prometheus API trong `notebooks/diagramio-read-cache.ipynb`; thêm metric riêng khi làm ADR-010, 006.

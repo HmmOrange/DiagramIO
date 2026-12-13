@@ -1,9 +1,11 @@
 # Môi trường riêng của C (PLAN.md): đường đọc, cache, phiên và quan sát. File này chỉ bổ sung cho
-# docker-compose.yml (thuộc A), không sửa file gốc.
+# docker-compose.yml (prod, thuộc A) và docker-compose.dev.yml (mở cổng 8080/5432 ra 127.0.0.1), không sửa hai file đó.
+# Cần .env có POSTGRES_PASSWORD, MIGRATOR_DB_PASSWORD, APP_DB_PASSWORD, JWT_SECRET (xem .env.example).
 #
-#   App + DB:            docker compose -p c -f docker-compose.yml -f docker-compose.c.yml up --build
-#   Thêm Prometheus:     docker compose -p c -f docker-compose.yml -f docker-compose.c.yml --profile observability up --build
-#   Xóa cả dữ liệu TSDB: docker compose -p c -f docker-compose.yml -f docker-compose.c.yml --profile observability down -v
+#   F="-f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.c.yml"
+#   App + DB:            docker compose -p c $F up --build
+#   Thêm Prometheus:     docker compose -p c $F --profile observability up --build
+#   Xóa cả dữ liệu TSDB: docker compose -p c $F --profile observability down -v
 #
 # Xem số liệu (ADR-015):
 #   http://localhost:9090                        Prometheus: Status > Targets, Graph (PromQL)
@@ -11,11 +13,8 @@
 #   http://localhost:8081/actuator/health        trạng thái app
 #
 # Hai cổng trên chỉ bind 127.0.0.1, không mở ra mạng ngoài. Cổng 8081 chỉ dùng để xem khi phát triển:
-# khi chạy nhiều replica (--scale app=N, sau khi A gỡ container_name và port cố định ở ADR-001/012)
-# thì bỏ khối app.ports bên dưới, xem metric qua Prometheus.
-#
-# Lưu ý: docker-compose.yml còn đặt cố định container_name, nên chưa chạy song song được với stack của
-# người khác (-p a/b); A sẽ gỡ container_name trong ADR-012.
+# khi chạy nhiều replica (--scale app=N, ADR-001) thì bỏ khối app.ports bên dưới, xem metric qua Prometheus.
+# Mọi service dùng mạng mặc định của project, nên Prometheus gọi được app:8081.
 
 services:
   app:
@@ -42,8 +41,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - diagramio
 
 volumes:
   prometheus_data:
