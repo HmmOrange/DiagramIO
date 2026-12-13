@@ -66,9 +66,9 @@ class DiagramVersionServiceTest {
         when(diagramRepository.findAccessInfo(diagramId)).thenAnswer(inv -> Optional.of(diagram.accessInfo()));
         when(versionRepository.lockDiagram(diagramId)).thenReturn(5);
         // Repository thật chụp dữ liệu hiện tại vào snapshot kế tiếp; ở đây giả lập: số thứ tự lấy từ nextNumber
-        when(versionRepository.snapshotCurrent(eq(diagramId), any(), any(), any())).thenAnswer(inv -> {
-            DiagramVersion v = new DiagramVersion(UUID.randomUUID(), diagramId, nextNumber, CURRENT_DATA,
-                    inv.getArgument(1), inv.getArgument(2), NOW);
+        when(versionRepository.snapshotCurrent(any(), eq(diagramId), any(), any(), any())).thenAnswer(inv -> {
+            DiagramVersion v = new DiagramVersion(inv.getArgument(0), diagramId, nextNumber, CURRENT_DATA,
+                    inv.getArgument(2), inv.getArgument(3), NOW);
             snapshots.put(v.id(), v);
             return new DiagramVersionSummary(v.id(), v.versionNumber(), v.note(), v.createdBy(), NOW);
         });
@@ -109,9 +109,9 @@ class DiagramVersionServiceTest {
 
         InOrder order = inOrder(versionRepository, diagramRepository);
         order.verify(versionRepository).lockDiagram(diagramId);
-        order.verify(versionRepository).snapshotCurrent(eq(diagramId), any(), any(), any());
+        order.verify(versionRepository).snapshotCurrent(any(), eq(diagramId), any(), any(), any());
         order.verify(versionRepository).lockDiagram(diagramId);
-        order.verify(versionRepository).snapshotCurrent(eq(diagramId), any(), any(), any());
+        order.verify(versionRepository).snapshotCurrent(any(), eq(diagramId), any(), any(), any());
     }
 
     @Test
@@ -126,7 +126,7 @@ class DiagramVersionServiceTest {
         // client vừa PUT xong và thấy version 4, nhưng người khác đã sửa chen vào (hiện là 5)
         assertThatThrownBy(() -> service.createVersion(diagramId, "Bản của An", 4, Caller.user(ownerId)))
                 .isInstanceOf(OptimisticLockConflictException.class);
-        verify(versionRepository, never()).snapshotCurrent(any(), any(), any(), any());
+        verify(versionRepository, never()).snapshotCurrent(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -142,14 +142,14 @@ class DiagramVersionServiceTest {
                 Caller.shareToken(diagramId, ShareRole.EDIT));
 
         assertThat(created.createdBy()).isNull();
-        verify(versionRepository).snapshotCurrent(eq(diagramId), any(), isNull(), any());
+        verify(versionRepository).snapshotCurrent(any(), eq(diagramId), any(), isNull(), any());
     }
 
     @Test
     void viewShareCannotCreateSnapshot() {
         assertThatThrownBy(() -> service.createVersion(diagramId, "x", null, Caller.shareToken(diagramId, ShareRole.VIEW)))
                 .isInstanceOf(ForbiddenException.class);
-        verify(versionRepository, never()).snapshotCurrent(any(), any(), any(), any());
+        verify(versionRepository, never()).snapshotCurrent(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -158,7 +158,7 @@ class DiagramVersionServiceTest {
 
         assertThatThrownBy(() -> service.createVersion(diagramId, "x", null, Caller.user(UUID.randomUUID())))
                 .isInstanceOf(ForbiddenException.class);
-        verify(versionRepository, never()).snapshotCurrent(any(), any(), any(), any());
+        verify(versionRepository, never()).snapshotCurrent(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -167,7 +167,7 @@ class DiagramVersionServiceTest {
 
         assertThatThrownBy(() -> service.createVersion(diagramId, note, null, Caller.user(ownerId)))
                 .isInstanceOf(InvalidInputException.class);
-        verify(versionRepository, never()).snapshotCurrent(any(), any(), any(), any());
+        verify(versionRepository, never()).snapshotCurrent(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -270,7 +270,7 @@ class DiagramVersionServiceTest {
 
         InOrder order = inOrder(versionRepository, diagramRepository);
         order.verify(versionRepository).lockDiagram(diagramId);
-        order.verify(versionRepository).snapshotCurrent(diagramId, "Auto backup before restoring version 2",
+        order.verify(versionRepository).snapshotCurrent(GENERATED_ID, diagramId, "Auto backup before restoring version 2",
                 ownerId, NOW);
         order.verify(versionRepository).copySnapshotIntoDiagram(diagramId, versionId, ownerId, NOW);
         order.verify(diagramRepository).findById(diagramId);
@@ -316,7 +316,7 @@ class DiagramVersionServiceTest {
 
         assertThatThrownBy(() -> service.restore(diagramId, versionId, Caller.shareToken(diagramId, ShareRole.VIEW)))
                 .isInstanceOf(ForbiddenException.class);
-        verify(versionRepository, never()).snapshotCurrent(any(), any(), any(), any());
+        verify(versionRepository, never()).snapshotCurrent(any(), any(), any(), any(), any());
         verify(versionRepository, never()).copySnapshotIntoDiagram(any(), any(), any(), any());
     }
 
@@ -326,7 +326,7 @@ class DiagramVersionServiceTest {
 
         assertThatThrownBy(() -> service.restore(diagramId, versionId, Caller.user(ownerId)))
                 .isInstanceOf(NotFoundException.class);
-        verify(versionRepository, never()).snapshotCurrent(any(), any(), any(), any());
+        verify(versionRepository, never()).snapshotCurrent(any(), any(), any(), any(), any());
         verify(versionRepository, never()).copySnapshotIntoDiagram(any(), any(), any(), any());
     }
 

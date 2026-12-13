@@ -79,7 +79,7 @@ public class DiagramVersionService {
             if (expectedVersion != null && !expectedVersion.equals(currentVersion)) {
                 throw new OptimisticLockConflictException(diagramId, expectedVersion, currentVersion);
             }
-            DiagramVersionSummary created = versionRepository.snapshotCurrent(diagramId, note, caller.userId(),
+            DiagramVersionSummary created = versionRepository.snapshotCurrent(ids.next(), diagramId, note, caller.userId(),
                     Instant.now(clock));
             return findVersion(diagramId, created.id());
         });
@@ -98,7 +98,7 @@ public class DiagramVersionService {
             DiagramVersionSummary target = versionRepository.findSummary(versionId, diagramId)
                     .orElseThrow(() -> new NotFoundException("Version not found: " + versionId));
 
-            DiagramVersionSummary backup = versionRepository.snapshotCurrent(diagramId,
+            DiagramVersionSummary backup = versionRepository.snapshotCurrent(ids.next(), diagramId,
                     "Auto backup before restoring version " + target.versionNumber(),
                     caller.userId(), Instant.now(clock));
 

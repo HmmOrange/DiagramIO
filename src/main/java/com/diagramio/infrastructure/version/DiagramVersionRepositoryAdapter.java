@@ -53,9 +53,9 @@ public class DiagramVersionRepositoryAdapter implements DiagramVersionRepository
     }
 
     @Override
-    public DiagramVersionSummary snapshotCurrent(UUID diagramId, String note, UUID createdBy, Instant createdAt) {
+    public DiagramVersionSummary snapshotCurrent(UUID id, UUID diagramId, String note, UUID createdBy, Instant createdAt) {
         if (dataFeatures.snapshotDbCopy()) {
-            return snapshotInDatabase(diagramId, note, createdBy, createdAt);
+            return snapshotInDatabase(id, diagramId, note, createdBy, createdAt);
         }
 
         // Cờ tắt: đọc data vào app rồi ghi lại như trước
@@ -63,7 +63,7 @@ public class DiagramVersionRepositoryAdapter implements DiagramVersionRepository
         if (diagram == null) {
             throw new DiagramNotFoundException("Diagram not found: " + diagramId);
         }
-        DiagramVersion saved = save(new DiagramVersion(UUID.randomUUID(), diagramId,
+        DiagramVersion saved = save(new DiagramVersion(id, diagramId,
                 jpaRepository.maxVersionNumber(diagramId) + 1, DiagramData.fromStorage(diagram.getData()), note,
                 createdBy, createdAt));
         return new DiagramVersionSummary(saved.id(), saved.versionNumber(), saved.note(), saved.createdBy(),
@@ -89,16 +89,17 @@ public class DiagramVersionRepositoryAdapter implements DiagramVersionRepository
     }
 
     /** INSERT ... SELECT: data đi từ diagrams sang diagram_versions mà không qua JVM. Số thứ tự an toàn nhờ khóa dòng. */
-    private DiagramVersionSummary snapshotInDatabase(UUID diagramId, String note, UUID createdBy, Instant createdAt) {
+    private DiagramVersionSummary snapshotInDatabase(UUID id, UUID diagramId, String note, UUID createdBy, Instant createdAt) {
         entityManager.flush();
         List<?> rows = nativeQuery("""
                         insert into diagram_versions (id, diagram_id, version_number, data, note, created_by, created_at)
-                        select gen_random_uuid(), d.id,
+                        select cast(:id as uuid), d.id,
                                (select coalesce(max(v.version_number), 0) + 1 from diagram_versions v where v.diagram_id = d.id),
                                d.data, :note, :createdBy, :createdAt
                         from diagrams d where d.id = :diagramId
                         returning id, version_number
                         """)
+                .setParameter("id", id, UUID.class)
                 .setParameter("note", note, String.class)
                 .setParameter("createdBy", createdBy, UUID.class)
                 .setParameter("createdAt", createdAt, Instant.class)

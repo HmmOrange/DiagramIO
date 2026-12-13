@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.diagramio.domain.diagram.Diagram;
+import com.diagramio.domain.IdGenerator;
 import com.diagramio.domain.diagram.DiagramData;
 import com.diagramio.domain.diagram.DiagramType;
 import com.diagramio.domain.exception.DiagramNotFoundException;
 import com.diagramio.domain.exception.NotFoundException;
 import com.diagramio.domain.version.DiagramVersionSummary;
+import com.diagramio.infrastructure.UuidV7IdGenerator;
 import com.diagramio.infrastructure.diagram.DiagramJpaRepository;
 import com.diagramio.infrastructure.diagram.DiagramMapper;
 import com.diagramio.infrastructure.diagram.DiagramRepositoryAdapter;
@@ -59,6 +61,7 @@ class SnapshotDbCopyFlagIntegrationTest {
     private JdbcTemplate jdbc;
 
     private final DiagramMapper mapper = new DiagramMapper();
+    private final IdGenerator ids = new UuidV7IdGenerator();
 
     @Test
     void snapshotAndRestoreGiveTheSameResultInBothModes() {
@@ -75,7 +78,7 @@ class SnapshotDbCopyFlagIntegrationTest {
     void dbCopyKeepsTheSnapshotUntouchedAndNullCreatorWorks() {
         DiagramVersionRepositoryAdapter versions = versions(true);
         Diagram diagram = newDiagram(DATA_A);
-        DiagramVersionSummary snapshot = versions.snapshotCurrent(diagram.getId(), null, null, now());
+        DiagramVersionSummary snapshot = versions.snapshotCurrent(ids.next(), diagram.getId(), null, null, now());
         String hashBefore = hashOf(snapshot.id());
 
         changeData(diagram, DATA_B);
@@ -94,9 +97,9 @@ class SnapshotDbCopyFlagIntegrationTest {
             DiagramVersionRepositoryAdapter versions = versions(dbCopy);
             Diagram diagram = newDiagram(DATA_A);
             Diagram other = newDiagram(DATA_B);
-            DiagramVersionSummary ofOther = versions.snapshotCurrent(other.getId(), "x", SEED_USER, now());
+            DiagramVersionSummary ofOther = versions.snapshotCurrent(ids.next(), other.getId(), "x", SEED_USER, now());
 
-            assertThatThrownBy(() -> versions.snapshotCurrent(UUID.randomUUID(), "x", SEED_USER, now()))
+            assertThatThrownBy(() -> versions.snapshotCurrent(ids.next(), UUID.randomUUID(), "x", SEED_USER, now()))
                     .as("dbCopy=%s", dbCopy).isInstanceOf(DiagramNotFoundException.class);
             assertThatThrownBy(() -> versions.copySnapshotIntoDiagram(diagram.getId(), ofOther.id(), SEED_USER, now()))
                     .as("dbCopy=%s", dbCopy).isInstanceOf(NotFoundException.class);
@@ -112,10 +115,10 @@ class SnapshotDbCopyFlagIntegrationTest {
         UUID id = diagram.getId();
 
         versions.lockDiagram(id);
-        DiagramVersionSummary v1 = versions.snapshotCurrent(id, "first", SEED_USER, now());
+        DiagramVersionSummary v1 = versions.snapshotCurrent(ids.next(), id, "first", SEED_USER, now());
         changeData(diagram, DATA_B);
         int versionBeforeRestore = versions.lockDiagram(id);
-        versions.snapshotCurrent(id, "backup", SEED_USER, now());
+        versions.snapshotCurrent(ids.next(), id, "backup", SEED_USER, now());
         versions.copySnapshotIntoDiagram(id, v1.id(), SEED_USER, now());
         entityManager.flush();
         entityManager.clear();
@@ -141,7 +144,7 @@ class SnapshotDbCopyFlagIntegrationTest {
     private Diagram newDiagram(DiagramData data) {
         Instant now = now();
         Diagram saved = new DiagramRepositoryAdapter(diagramJpa, mapper, ReadModelProperties.allOn())
-                .save(new Diagram(null, "copy", DiagramType.ERD, data, 1, false, SEED_USER, SEED_USER, now, now));
+                .save(new Diagram(ids.next(), "copy", DiagramType.ERD, data, 1, false, SEED_USER, SEED_USER, now, now));
         entityManager.flush();
         return saved;
     }

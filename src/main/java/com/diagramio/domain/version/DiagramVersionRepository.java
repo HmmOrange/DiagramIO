@@ -35,7 +35,7 @@ public interface DiagramVersionRepository {
      * không trả data. Gọi sau {@link #lockDiagram} để các yêu cầu xếp hàng. Ném DiagramNotFoundException
      * nếu sơ đồ không còn.
      */
-    DiagramVersionSummary snapshotCurrent(UUID diagramId, String note, UUID createdBy, Instant createdAt);
+    DiagramVersionSummary snapshotCurrent(UUID id, UUID diagramId, String note, UUID createdBy, Instant createdAt);
 
     /**
      * Chép data của snapshot vào sơ đồ, tăng version của sơ đồ 1 và ghi người/thời điểm sửa. Snapshot không đổi.
