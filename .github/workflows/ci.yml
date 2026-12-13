@@ -58,7 +58,8 @@ jobs:
                  AND NOT has_table_privilege('flyway_schema_history', 'UPDATE')
                  AND EXISTS (SELECT FROM users WHERE username = 'uet' AND password_hash = '!')
             " | grep -qx t
-          docker image save -o "$RUNNER_TEMP/app.tar" "$(docker compose images -q app)"
+          app_image=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q app)")
+          docker image save -o "$RUNNER_TEMP/app.tar" "$app_image"
 
       - name: Scan runtime image with Trivy
         run: |
