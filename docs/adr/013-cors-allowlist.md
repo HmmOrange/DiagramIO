@@ -46,7 +46,9 @@ không dùng cookie.
 - Lỗi 403 của CORS là text `Invalid CORS request` của Spring, không theo khung `ErrorResponse`.
   Trình duyệt không cho origin lạ đọc body nên không ảnh hưởng client hợp lệ.
 - Thêm header tùy biến mới cho client (ví dụ của ADR-008) thì phải thêm vào danh sách header.
-- Frontend ở domain khác chỉ cần đặt `APP_CORS_ALLOWED_ORIGINS`, không sửa code.
+- Frontend ở domain khác chỉ cần đặt `APP_CORS_ALLOWED_ORIGINS` cho app, không sửa code. Compose không
+  truyền biến này mặc định: một biến rỗng vẫn ghi đè `application-dev.yml` và làm allowlist dev thành rỗng
+  (lỗi này từng làm test Playwright với Compose trên CI nhận 403).
 
 ## Kiểm chứng
 
