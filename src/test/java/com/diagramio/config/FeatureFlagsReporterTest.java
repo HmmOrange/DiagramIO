@@ -85,8 +85,9 @@ class FeatureFlagsReporterTest {
                 .web(WebApplicationType.NONE)
                 .bannerMode(Banner.Mode.OFF)
                 .run("--app.features.etag.enabled=true", "--spring.main.log-startup-info=false")) {
-            // Cờ đặt qua tham số, cộng các cờ readmodel mà application.yml khai báo sẵn (ADR-026)
-            assertThat(output).contains("Feature flags (app.features): {\"etag.enabled\":\"true\","
+            // Cờ đặt qua tham số, cộng các cờ mà application.yml khai báo sẵn (ADR-026, ADR-005)
+            assertThat(output).contains("Feature flags (app.features): {\"data.snapshot-db-copy\":\"false\","
+                    + "\"etag.enabled\":\"true\","
                     + "\"readmodel.access\":\"true\",\"readmodel.list\":\"true\",\"readmodel.versions\":\"true\"}");
         }
     }

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.diagramio.domain.diagram.DiagramData;
 import com.diagramio.domain.version.DiagramVersion;
 import com.diagramio.domain.version.DiagramVersionSummary;
+import com.diagramio.infrastructure.DataFeatureProperties;
 import com.diagramio.infrastructure.ReadModelProperties;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -65,7 +66,8 @@ class DiagramVersionRepositoryAdapterReadModelTest {
     }
 
     private DiagramVersionRepositoryAdapter adapter(ReadModelProperties readModel) {
-        return new DiagramVersionRepositoryAdapter(repository, mock(EntityManager.class), readModel);
+        return new DiagramVersionRepositoryAdapter(repository, mock(EntityManager.class), readModel,
+                new DataFeatureProperties(false));
     }
 
     private static DiagramVersion version(int number) {
