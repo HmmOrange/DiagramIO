@@ -1,0 +1,9 @@
+spring:
+  config:
+    import: optional:file:.env[.properties]
+  flyway:
+    enabled: false
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:${POSTGRES_PORT:5432}/${POSTGRES_DB:diagram_app}
+    username: diagramio_app
+    password: ${APP_DB_PASSWORD}

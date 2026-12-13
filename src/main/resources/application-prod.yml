@@ -1,0 +1,13 @@
+spring:
+  # Compose chạy Flyway bằng container riêng trước khi app khởi động.
+  flyway:
+    enabled: false
+  datasource:
+    username: diagramio_app
+    password: ${APP_DB_PASSWORD}
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
