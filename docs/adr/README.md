@@ -68,6 +68,7 @@ Người phụ trách theo [PLAN.md](../../claude/PLAN.md): A là triển khai v
 | [024](024-rate-limit-auth-va-bulkhead-bcrypt.md) | Rate limit `/auth/*` trong bộ nhớ và bulkhead cho BCrypt | Accepted | C | Sai khi nhiều instance, xem ADR-001 |
 | [025](025-mo-hinh-doc-nhe.md) | Mô hình đọc nhẹ cho danh sách và kiểm quyền, không đọc `data` | Accepted | B | |
 | [026](026-co-cho-toi-uu-da-co.md) | Cờ ablation cho các mô hình đọc nhẹ đã có, mặc định bật | Proposed | C | Bổ sung ADR-016; chờ integration test trên CI |
+| [027](027-uuidv7-sinh-o-ung-dung.md) | Id UUIDv7 do ứng dụng sinh | Accepted | Cả nhóm | Thêm `DiagramRepository.insert()`, V6 bỏ default DB |
 
 ### Quyết định phải chốt trước khi làm
 
