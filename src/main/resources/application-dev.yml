@@ -1,3 +1,8 @@
+app:
+  cors:
+    # ADR-013: Vite đã proxy /api nên thường cùng origin; dòng này cho phép chạy frontend không qua proxy.
+    allowed-origins: http://localhost:5173,http://127.0.0.1:5173
+
 spring:
   config:
     import: optional:file:.env[.properties]

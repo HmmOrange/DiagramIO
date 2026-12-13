@@ -50,6 +50,13 @@ class HealthControllerTest {
     }
 
     @Test
+    void crossOriginIsRejectedWhenNoAllowlistIsConfigured() throws Exception {
+        // ADR-013: mặc định (prod) allowlist rỗng, chỉ phục vụ cùng origin.
+        mockMvc.perform(get("/api/v1/health").header("Origin", "http://localhost:5173"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void healthIs503WhenDatabaseIsDown() throws Exception {
         when(databaseHealth.isUp()).thenReturn(false);
 
