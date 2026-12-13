@@ -181,8 +181,8 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-          description: "Thiếu trường, email sai định dạng, mật khẩu ngoài 8-72 ký\
-            \ tự"
+          description: "Thiếu trường, email sai định dạng, mật khẩu dưới 8 ký tự hoặ\
+            c vượt 72 byte UTF-8"
         "409":
           content:
             '*/*':
@@ -1004,7 +1004,8 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-          description: Mật khẩu cũ sai hoặc mật khẩu mới ngoài 8-72 ký tự
+          description: "Mật khẩu cũ sai, mật khẩu mới dưới 8 ký tự hoặc vượt 72 byte\
+            \ UTF-8"
         "401":
           content:
             '*/*':
@@ -1041,6 +1042,9 @@ components:
           type: string
           maxLength: 72
           minLength: 8
+      required:
+      - currentPassword
+      - newPassword
     CreateDiagramRequest:
       type: object
       properties:
@@ -1053,6 +1057,7 @@ components:
           minLength: 1
       required:
       - diagramType
+      - title
     CreateShareRequest:
       type: object
       properties:
@@ -1205,6 +1210,9 @@ components:
         password:
           type: string
           minLength: 1
+      required:
+      - email
+      - password
     PageResponseDiagramSummaryResponse:
       type: object
       properties:
@@ -1230,11 +1238,14 @@ components:
         refreshToken:
           type: string
           minLength: 1
+      required:
+      - refreshToken
     RegisterRequest:
       type: object
       properties:
         email:
           type: string
+          format: email
           maxLength: 255
           minLength: 0
         password:
@@ -1245,6 +1256,10 @@ components:
           type: string
           maxLength: 50
           minLength: 0
+      required:
+      - email
+      - password
+      - username
     RestoreVersionResponse:
       type: object
       properties:

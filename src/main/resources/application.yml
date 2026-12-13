@@ -1,17 +1,20 @@
 spring:
   application:
     name: diagramio
-  datasource:
-    # Mặc định khớp docker-compose.yml; ghi đè bằng biến môi trường SPRING_DATASOURCE_*
-    url: jdbc:postgresql://localhost:5432/diagram_app
-    username: root
-    password: secretpassword
+  jackson:
+    # Giữ quy ước JSON của API v1 khi chuyển sang Jackson 3.
+    use-jackson2-defaults: true
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: validate # Schema do Flyway quản lý, Hibernate chỉ kiểm tra
   flyway:
     enabled: true
+
+# DEBUG của Spring Boot có thể ghi DTO chứa mật khẩu và token vào log.
+logging:
+  level:
+    org.springframework.web: INFO
 
 server:
   # Sau proxy/load balancer: dùng X-Forwarded-Host/Proto để ghép đúng địa chỉ bên ngoài (vd. shareUrl)

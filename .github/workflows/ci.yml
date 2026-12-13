@@ -15,6 +15,58 @@ permissions:
   contents: read
 
 jobs:
+  deployment:
+    name: Deployment and security checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_PROJECT_NAME: diagramio-deploy-ci
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan Git history with Gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git --redact .
+
+      - name: Check production deployment
+        shell: bash
+        run: |
+          for key in POSTGRES_PASSWORD MIGRATOR_DB_PASSWORD APP_DB_PASSWORD JWT_SECRET; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            export "$key=$value"
+          done
+          trap 'docker compose down --volumes' EXIT
+          docker compose config --format json | jq -e '
+            [.services.postgres.ports[]?, .services.app.ports[]?] == [] and
+            (.services.app.environment | has("MIGRATOR_DB_PASSWORD") or has("POSTGRES_PASSWORD")
+              or has("FLYWAY_PASSWORD") or has("SPRING_FLYWAY_PASSWORD") | not)'
+          if ! docker compose up --build --wait --wait-timeout 180; then
+            docker compose logs --tail 100
+            exit 1
+          fi
+          docker compose exec -T app sh -ec 'test "$(id -u)" != 0 && test ! -w /app'
+          docker compose exec -T -e PGPASSWORD="$APP_DB_PASSWORD" postgres \
+            psql -X -h 127.0.0.1 -U diagramio_app -d diagram_app -v ON_ERROR_STOP=1 -Atc "
+              SELECT NOT has_schema_privilege('public', 'CREATE')
+                 AND NOT has_table_privilege('flyway_schema_history', 'UPDATE')
+                 AND EXISTS (SELECT FROM users WHERE username = 'uet' AND password_hash = '!')
+            " | grep -qx t
+          app_image=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q app)")
+          docker image save -o "$RUNNER_TEMP/app.tar" "$app_image"
+
+      - name: Scan runtime image with Trivy
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/app.tar:/app.tar:ro" \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --input /app.tar --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1
+
   adr:
     name: ADR checks
     runs-on: ubuntu-latest
@@ -48,11 +100,21 @@ jobs:
       - name: Build and test
         run: ./mvnw -B -ntp verify
 
+      - name: Check runtime dependencies
+        run: |
+          jar tf target/diagramio-0.0.1-SNAPSHOT.jar > target/jar-contents.txt
+          if grep -i dotenv target/jar-contents.txt; then
+            exit 1
+          fi
+
       - name: Check generated OpenAPI
         shell: bash
         run: |
-          export JWT_SECRET="$(openssl rand -hex 32)"
-          export POSTGRES_PASSWORD="$(openssl rand -hex 16)"
+          JWT_SECRET="$(openssl rand -hex 32)"
+          POSTGRES_PASSWORD="$(openssl rand -hex 32)"
+          export JWT_SECRET POSTGRES_PASSWORD
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$POSTGRES_PASSWORD"
           database=$(docker run --rm --detach --env POSTGRES_PASSWORD \
             --publish 127.0.0.1::5432 postgres:15-alpine)
           cleanup() {
@@ -63,13 +125,14 @@ jobs:
           }
           trap cleanup EXIT
 
-          for attempt in {1..30}; do
+          for _ in {1..30}; do
             docker exec "$database" pg_isready -h 127.0.0.1 -U postgres -q && break
             sleep 1
           done
           docker exec "$database" pg_isready -h 127.0.0.1 -U postgres -q
 
-          export SPRING_DATASOURCE_URL="jdbc:postgresql://$(docker port "$database" 5432/tcp)/postgres"
+          SPRING_DATASOURCE_URL="jdbc:postgresql://$(docker port "$database" 5432/tcp)/postgres"
+          export SPRING_DATASOURCE_URL
           export SPRING_DATASOURCE_USERNAME=postgres
           export SPRING_DATASOURCE_PASSWORD="$POSTGRES_PASSWORD"
           java -jar target/diagramio-0.0.1-SNAPSHOT.jar --server.address=127.0.0.1 --server.port=18080 --management.server.port=-1 \
@@ -128,12 +191,14 @@ jobs:
       - name: Run browser tests against Compose
         working-directory: .
         shell: bash
+        env:
+          COMPOSE_FILE: docker-compose.yml:docker-compose.dev.yml
         run: |
-          JWT_SECRET="$(openssl rand -hex 32)"
-          POSTGRES_PASSWORD="$(openssl rand -hex 16)"
-          export JWT_SECRET POSTGRES_PASSWORD
-          echo "::add-mask::$JWT_SECRET"
-          echo "::add-mask::$POSTGRES_PASSWORD"
+          for key in POSTGRES_PASSWORD MIGRATOR_DB_PASSWORD APP_DB_PASSWORD JWT_SECRET; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            export "$key=$value"
+          done
           trap 'docker compose -p diagramio-web-ci down --volumes' EXIT
           if ! docker compose -p diagramio-web-ci up --build --wait --wait-timeout 120 \
             || ! npm --prefix web run test:e2e:compose; then

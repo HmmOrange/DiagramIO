@@ -1,11 +1,11 @@
 package com.diagramio.domain.diagram;
 
 import com.diagramio.domain.exception.InvalidInputException;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Nội dung JSON của sơ đồ (nodes, edges). Luật "hợp lệ" chỉ nằm ở đây:
@@ -41,7 +41,7 @@ public final class DiagramData {
         JsonNode root;
         try {
             root = OBJECT_MAPPER.readTree(json);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new InvalidInputException("data must be valid JSON");
         }
         if (root == null || !root.isObject() || !root.path("nodes").isArray() || !root.path("edges").isArray()) {

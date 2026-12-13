@@ -42,7 +42,7 @@ public class AuthController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Đăng ký tài khoản mới")
     @ApiResponse(responseCode = "201", description = "Đã tạo tài khoản")
-    @ApiResponse(responseCode = "400", description = "Thiếu trường, email sai định dạng, mật khẩu ngoài 8-72 ký tự",
+    @ApiResponse(responseCode = "400", description = "Thiếu trường, email sai định dạng, mật khẩu dưới 8 ký tự hoặc vượt 72 byte UTF-8",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "Email hoặc username đã tồn tại",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
