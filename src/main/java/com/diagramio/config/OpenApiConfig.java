@@ -5,6 +5,10 @@ import com.diagramio.domain.access.Caller;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.media.MediaType;
+import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
@@ -56,6 +60,17 @@ public class OpenApiConfig {
                 // Hai mục riêng = một trong hai là đủ
                 .addSecurityItem(new SecurityRequirement().addList(BEARER_AUTH))
                 .addSecurityItem(new SecurityRequirement().addList(SHARE_TOKEN));
+    }
+
+    @Bean
+    public OpenApiCustomizer requestBodyLimitResponse() {
+        return api -> api.getPaths().values().stream()
+                .flatMap(path -> path.readOperations().stream())
+                .filter(operation -> operation.getRequestBody() != null)
+                .forEach(operation -> operation.getResponses().addApiResponse("413", new ApiResponse()
+                        .description("Toàn bộ request body vượt " + WebConfig.MAX_BODY_BYTES + " byte")
+                        .content(new Content().addMediaType("application/json", new MediaType()
+                                .schema(new Schema<>().$ref("#/components/schemas/ErrorResponse"))))));
     }
 
     @Bean

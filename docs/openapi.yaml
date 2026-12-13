@@ -56,6 +56,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
           description: Sai email hoặc mật khẩu
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Toàn bộ request body vượt 2162688 byte
         "429":
           content:
             '*/*':
@@ -110,6 +116,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
           description: Chưa đăng nhập (chỉ cầm token chia sẻ là chưa đủ)
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Toàn bộ request body vượt 2162688 byte
       security:
       - bearerAuth: []
       summary: Thu hồi refresh token hiện tại
@@ -143,6 +155,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
           description: "Refresh token sai, hết hạn hoặc đã dùng"
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Toàn bộ request body vượt 2162688 byte
         "429":
           content:
             '*/*':
@@ -189,6 +207,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
           description: Email hoặc username đã tồn tại
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Toàn bộ request body vượt 2162688 byte
         "429":
           content:
             '*/*':
@@ -304,6 +328,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
           description: Chưa đăng nhập
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Toàn bộ request body vượt 2162688 byte
       security:
       - bearerAuth: []
       summary: Tạo sơ đồ mới
@@ -498,6 +528,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
           description: Sơ đồ đã bị người khác sửa (version lệch)
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Toàn bộ request body vượt 2162688 byte
       summary: Cập nhật sơ đồ
       tags:
       - Diagrams
@@ -592,6 +628,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
           description: Không tìm thấy sơ đồ hoặc liên kết chia sẻ
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Toàn bộ request body vượt 2162688 byte
       security:
       - bearerAuth: []
       summary: Tạo liên kết chia sẻ mới
@@ -694,6 +736,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
           description: Không tìm thấy sơ đồ hoặc liên kết chia sẻ
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Toàn bộ request body vượt 2162688 byte
       security:
       - bearerAuth: []
       summary: Thay đổi mức độ quyền chia sẻ
@@ -814,6 +862,12 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
           description: "Sơ đồ đã bị sửa sau version client gửi lên, hoặc có phiên\
             \ bản khác được lưu cùng lúc; tải lại rồi thử lại"
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Toàn bộ request body vượt 2162688 byte
       summary: Lưu snapshot dữ liệu hiện tại kèm ghi chú
       tags:
       - Diagram versions
@@ -1012,6 +1066,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
           description: Chưa đăng nhập (chỉ cầm token chia sẻ là chưa đủ)
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Toàn bộ request body vượt 2162688 byte
         "503":
           content:
             '*/*':

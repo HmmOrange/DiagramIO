@@ -14,6 +14,9 @@ logging:
     org.springframework.web: INFO
 
 server:
+  tomcat:
+    # Cho client gửi 3 MiB nhận đủ JSON 413 trước khi đóng kết nối. Đây là trần đọc bỏ sau khi từ chối.
+    max-swallow-size: 4MB
   # Sau proxy/load balancer: dùng X-Forwarded-Host/Proto để ghép đúng địa chỉ bên ngoài (vd. shareUrl)
   forward-headers-strategy: framework
 
