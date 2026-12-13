@@ -332,12 +332,12 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         ChangePasswordRequest: {
-            currentPassword?: string;
-            newPassword?: string;
+            currentPassword: string;
+            newPassword: string;
         };
         CreateDiagramRequest: {
             diagramType: string;
-            title?: string;
+            title: string;
         };
         CreateShareRequest: {
             /**
@@ -442,8 +442,8 @@ export interface components {
             timestamp?: string;
         };
         LoginRequest: {
-            email?: string;
-            password?: string;
+            email: string;
+            password: string;
         };
         PageResponseDiagramSummaryResponse: {
             content?: components["schemas"]["DiagramSummaryResponse"][];
@@ -457,12 +457,13 @@ export interface components {
             totalPages?: number;
         };
         RefreshTokenRequest: {
-            refreshToken?: string;
+            refreshToken: string;
         };
         RegisterRequest: {
-            email?: string;
-            password?: string;
-            username?: string;
+            /** Format: email */
+            email: string;
+            password: string;
+            username: string;
         };
         RestoreVersionResponse: {
             backupVersion?: components["schemas"]["DiagramVersionSummaryResponse"];
@@ -770,7 +771,7 @@ export interface operations {
                     "*/*": components["schemas"]["UserResponse"];
                 };
             };
-            /** @description Thiếu trường, email sai định dạng, mật khẩu ngoài 8-72 ký tự */
+            /** @description Thiếu trường, email sai định dạng, mật khẩu dưới 8 ký tự hoặc vượt 72 byte UTF-8 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1701,7 +1702,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Mật khẩu cũ sai hoặc mật khẩu mới ngoài 8-72 ký tự */
+            /** @description Mật khẩu cũ sai, mật khẩu mới dưới 8 ký tự hoặc vượt 72 byte UTF-8 */
             400: {
                 headers: {
                     [name: string]: unknown;

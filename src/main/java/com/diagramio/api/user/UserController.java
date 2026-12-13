@@ -48,7 +48,7 @@ public class UserController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Đổi mật khẩu (yêu cầu mật khẩu cũ)")
     @ApiResponse(responseCode = "204", description = "Đã đổi mật khẩu")
-    @ApiResponse(responseCode = "400", description = "Mật khẩu cũ sai hoặc mật khẩu mới ngoài 8-72 ký tự",
+    @ApiResponse(responseCode = "400", description = "Mật khẩu cũ sai, mật khẩu mới dưới 8 ký tự hoặc vượt 72 byte UTF-8",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "401", description = "Chưa đăng nhập (chỉ cầm token chia sẻ là chưa đủ)",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
