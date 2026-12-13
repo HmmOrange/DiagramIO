@@ -19,7 +19,7 @@ Vì sơ đồ tham chiếu đến người dùng với `ON DELETE CASCADE`, xóa
    Gateway thuộc ADR-001. Có thể tạo nhiều replica app trong cấu hình cơ sở.
 2. Sau khi PostgreSQL sẵn sàng, `db-init` chạy [roles.sql](../../deploy/db/roles.sql) trong một transaction.
    Script kiểm tra mật khẩu DB riêng biệt, tạo các role còn thiếu và chuyển quyền sở hữu bảng từ quản trị viên cũ.
-   Container `migrate` dùng Flyway 10.20.1 với role `diagramio_migrator`.
+   Container `migrate` dùng Flyway 11.14.1 với role `diagramio_migrator`.
    [Callback](../../deploy/db/callbacks/afterMigrate.sql) cấp cho `diagramio_app` bốn quyền DML trên
    năm bảng nghiệp vụ. App chỉ khởi động sau khi migration thành công và Hibernate kiểm tra schema.
 3. [V5](../../src/main/resources/db/migration/V5__disable_sample_user.sql) thay hash của UUID mẫu bằng
@@ -64,5 +64,11 @@ Ngày 13/12/2026, Windows, JDK 21, PostgreSQL 15.15 và Flyway 10.20.1, trên th
 | Maven `verify` loại nhóm E2E cần Docker | 243 đạt, 29 bỏ qua do thiếu Docker. JAR đã kiểm tra không chứa dotenv |
 | Gitleaks 8.30.1 và actionlint | Quét 89 commit sau khi xác nhận hai ngoại lệ. Workflow hợp lệ |
 
-Giữ `Proposed` đến khi CI chạy trên Docker Engine xác nhận build image, healthcheck, quyền runtime,
-Trivy và các test Testcontainers/Playwright. Kiểm tra tại máy dùng tiến trình PostgreSQL, Flyway và Java riêng.
+Tại [`aea37cc`](https://github.com/HmmOrange/DiagramIO/actions/runs/49106764010), CI đã xác nhận
+526 test backend, Playwright, healthcheck và quyền của app trong Compose. Trivy chặn image do
+11 phát hiện CRITICAL thuộc Tomcat, Spring Security và Spring MVC.
+
+Bản nâng cấp dùng Spring Boot 4.0.10 và JUnit 6. Trên PostgreSQL 15.20, bản mới đọc được sơ đồ
+và xác thực được access token do bản cũ phát hành. Refresh token cũ xoay được đúng một lần.
+Khi chạy lại JAR cũ, ứng dụng đọc được sơ đồ đã sửa và chấp nhận access token do bản mới cấp.
+Có thể quay lại image cũ với cùng schema V5 và khóa JWT.
