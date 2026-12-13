@@ -148,7 +148,7 @@ Profile `dev` đọc `.env` theo cú pháp Java Properties. Dùng giá trị hex
 
 ### Triển khai và nâng cấp
 
-`docker compose up -d --build --wait` dùng profile `prod`. App và PostgreSQL chỉ phục vụ trong mạng Compose. Kiểm tra nội bộ bằng `docker compose exec app wget -qO- http://127.0.0.1:8080/api/v1/health`. Gateway public thuộc ADR-001. Prod tắt Swagger và đọc cấu hình từ biến môi trường.
+`docker compose up -d --build --wait` dùng profile `prod`. Nginx gateway là cổng public duy nhất (`GATEWAY_PORT`, mặc định `80`). App và PostgreSQL chỉ phục vụ trong mạng Compose. Chạy nhiều replica bằng `docker compose up -d --build --wait --scale app=3`. Gateway chia tải `least_conn` và giới hạn `/api/v1/auth/` theo IP, xem [ADR-001](docs/adr/001-nginx-nhieu-instance.md). Kiểm tra qua gateway bằng `curl http://localhost/api/v1/health`. Prod tắt Swagger và đọc cấu hình từ biến môi trường.
 
 - Compose chạy `postgres` → `db-init` → `migrate` → `app`. Flyway chạy trong container riêng. Chỉ app nhận `JWT_SECRET`. Bộ triển khai gồm cả `deploy/db/` và `src/main/resources/db/migration/`, được mount chỉ đọc.
 - **Khi nâng cấp volume cũ**, sao lưu và dừng bản app cũ trước. Giữ đúng tên project, `POSTGRES_DB`, `POSTGRES_USER` (bản cũ mặc định là `root`) và mật khẩu thực tế của volume. Bỏ các biến `SPRING_DATASOURCE_*` cũ trong IDE và `.env` để dev dùng role `diagramio_app`. V5 vô hiệu đăng nhập tài khoản mẫu, thu hồi refresh token và giữ dữ liệu liên quan. Access token đã phát hành có hiệu lực tới khi hết hạn, mặc định 15 phút.
@@ -171,6 +171,12 @@ Các cổng chỉ mở trên `127.0.0.1`. App dùng `18080`, Actuator dùng `180
 Chạy [notebook triển khai](notebooks/diagramio-deploy.ipynb) với Python và `requests`.
 Nếu đổi cổng, đặt cùng biến `A_APP_PORT`, `A_MANAGEMENT_PORT`, `A_GATEWAY_PORT` trong môi trường
 của Compose và notebook. Dừng môi trường bằng `docker compose -p a -f docker-compose.yml -f docker-compose.a.yml down`.
+
+`docker-compose.a.yml` cố định cổng của một app. Để đo nhiều replica, chỉ dùng file prod và mở gateway trên loopback:
+
+```sh
+GATEWAY_PORT=127.0.0.1:18082 docker compose -p a up --build --wait --scale app=3
+```
 
 ### Thử API ở môi trường dev
 

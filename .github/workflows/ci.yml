@@ -48,10 +48,25 @@ jobs:
             [.services.postgres.ports[]?, .services.app.ports[]?] == [] and
             (.services.app.environment | has("MIGRATOR_DB_PASSWORD") or has("POSTGRES_PASSWORD")
               or has("FLYWAY_PASSWORD") or has("SPRING_FLYWAY_PASSWORD") | not)'
-          if ! docker compose up --build --wait --wait-timeout 180; then
+          export GATEWAY_PORT=127.0.0.1:18082
+          if ! docker compose up --build --wait --wait-timeout 180 --scale app=2; then
             docker compose logs --tail 100
             exit 1
           fi
+          gw=http://127.0.0.1:18082/api/v1
+          # ADR-001: least_conn chia request cho cả hai replica
+          for _ in $(seq 20); do
+            curl -s -o /dev/null "$gw/diagrams/00000000-0000-0000-0000-000000000000"
+          done
+          for i in 1 2; do
+            docker compose exec -T --index "$i" app wget -qO- http://127.0.0.1:8081/actuator/prometheus \
+              | grep 'http_server_requests_seconds_count{.*status="404",uri="/api/v1/diagrams/{id}"} [1-9]' >/dev/null
+          done
+          # ADR-001: limit_req chung cho /auth/ ở gateway, trả 429 JSON kèm Retry-After
+          for _ in $(seq 40); do
+            curl -s -D - -o /dev/null -X POST -H 'Content-Type: application/json' \
+              -d '{"email":"nobody@example.com","password":"x"}' "$gw/auth/login"
+          done | tr -d '\r' | grep -x 'Retry-After: 2' >/dev/null
           docker compose exec -T app sh -ec 'test "$(id -u)" != 0 && test ! -w /app'
           docker compose exec -T -e PGPASSWORD="$APP_DB_PASSWORD" postgres \
             psql -X -h 127.0.0.1 -U diagramio_app -d diagram_app -v ON_ERROR_STOP=1 -Atc "
@@ -59,7 +74,13 @@ jobs:
                  AND NOT has_table_privilege('flyway_schema_history', 'UPDATE')
                  AND EXISTS (SELECT FROM users WHERE username = 'uet' AND password_hash = '!')
             " | grep -qx t
-          if app_image=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q app)") &&
+          # ADR-001: tắt một replica, GET qua gateway vẫn không lỗi 5xx
+          docker stop "$(docker compose ps -q app | head -1)"
+          for _ in $(seq 20); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$gw/health")
+            test "$code" = 200 || { echo "gateway returned $code after a replica stopped"; exit 1; }
+          done
+          if app_image=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q app | head -1)") &&
              docker image save -o "$RUNNER_TEMP/app.tar" "$app_image"; then
             echo "image_ready=true" >> "$GITHUB_OUTPUT"
           else
@@ -205,6 +226,7 @@ jobs:
         shell: bash
         env:
           COMPOSE_FILE: docker-compose.yml:docker-compose.dev.yml
+          GATEWAY_PORT: 127.0.0.1:18082
         run: |
           for key in POSTGRES_PASSWORD MIGRATOR_DB_PASSWORD APP_DB_PASSWORD JWT_SECRET; do
             value=$(openssl rand -hex 32)
