@@ -8,8 +8,9 @@
 
 ## Bối cảnh
 
-Frontend và API được phục vụ cùng origin qua gateway (ADR-021). Khi dev, Vite proxy `/api`
-nên trình duyệt cũng thấy một origin. Backend trước đây chưa cấu hình CORS: trình duyệt chặn
+Frontend và API được phục vụ cùng origin qua gateway (ADR-021). Khi dev, Vite proxy `/api`:
+trình duyệt thấy một origin, nhưng proxy rút gọn của Vite bật `changeOrigin`, nên app nhận `Host`
+của backend kèm `Origin` của Vite và coi đó là request khác origin. Backend trước đây chưa cấu hình CORS: trình duyệt chặn
 gọi từ origin khác, nhưng nếu sau này cần frontend ở domain riêng thì không có chỗ khai báo,
 và dễ bị "sửa nhanh" bằng `*`. Token đi trong header `Authorization` hoặc `X-Share-Token`,
 không dùng cookie.
@@ -21,8 +22,8 @@ không dùng cookie.
    Security chạy trước các filter xác thực, nên preflight `OPTIONS` không cần token và không
    tính vào giới hạn đăng nhập.
 2. Danh sách lấy từ `app.cors.allowed-origins` (env `APP_CORS_ALLOWED_ORIGINS`, phân tách bằng
-   dấu phẩy). Mặc định rỗng, nên prod chỉ phục vụ cùng origin. Profile `dev` cho phép
-   `http://localhost:5173` và `http://127.0.0.1:5173`.
+   dấu phẩy). Mặc định rỗng, nên prod chỉ phục vụ cùng origin. Profile `dev` cho phép cổng
+   Vite `5173` (`npm run dev`) và `4173` (Playwright), với cả `localhost` lẫn `127.0.0.1`.
 3. Không chấp nhận `*`: app dừng khởi động nếu danh sách chứa `*`.
 4. Chỉ cho phép phương thức `GET, POST, PUT, PATCH, DELETE`; header `Authorization`,
    `Content-Type`, `X-Share-Token`, `If-None-Match`; lộ `Retry-After`, `ETag`.
@@ -55,6 +56,8 @@ kiểm: preflight từ origin hợp lệ trả 200 không cần token; origin l�
 trả 403; request cùng origin không bị chặn; `*` bị từ chối khi khởi động.
 [HealthControllerTest](../../src/test/java/com/diagramio/api/HealthControllerTest.java) kiểm mặc định
 không có allowlist thì chặn origin khác.
+[DevCorsConfigTest](../../src/test/java/com/diagramio/config/DevCorsConfigTest.java) kiểm profile `dev`
+cho các origin Vite đi qua; thiếu cổng 4173 từng làm test Playwright với Compose trên CI nhận 403.
 
 Ngày 13/12/2026, JDK 21, Spring Boot 3.4.5 trên Windows: `CorsConfigTest` 7/7,
 `HealthControllerTest` 6/6, `ArchitectureTest` 4/4. Toàn bộ `./mvnw test`: 297 test, 0 lỗi
