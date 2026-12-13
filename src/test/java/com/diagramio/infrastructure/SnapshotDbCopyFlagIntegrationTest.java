@@ -144,7 +144,7 @@ class SnapshotDbCopyFlagIntegrationTest {
     private Diagram newDiagram(DiagramData data) {
         Instant now = now();
         Diagram saved = new DiagramRepositoryAdapter(diagramJpa, mapper, ReadModelProperties.allOn())
-                .save(new Diagram(ids.next(), "copy", DiagramType.ERD, data, 1, false, SEED_USER, SEED_USER, now, now));
+                .insert(new Diagram(ids.next(), "copy", DiagramType.ERD, data, 1, false, SEED_USER, SEED_USER, now, now));
         entityManager.flush();
         return saved;
     }
