@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.diagramio.config.DiagramConfig;
+import com.diagramio.domain.IdGenerator;
 import com.diagramio.domain.PageResult;
 import com.diagramio.domain.access.DiagramAccessInfo;
 import com.diagramio.domain.diagram.DiagramRepository;
@@ -147,6 +148,7 @@ class DiagramRepositoryAdapterReadModelTest {
         new ApplicationContextRunner()
                 .withUserConfiguration(DiagramConfig.class)
                 .withBean(DiagramRepository.class, () -> mock(DiagramRepository.class))
+                .withBean(IdGenerator.class, () -> mock(IdGenerator.class))
                 .withPropertyValues("app.features.readmodel.list=false")
                 .run(ctx -> {
                     ReadModelProperties props = ctx.getBean(ReadModelProperties.class);

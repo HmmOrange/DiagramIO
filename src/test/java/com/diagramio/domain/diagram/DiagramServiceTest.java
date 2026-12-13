@@ -31,16 +31,18 @@ class DiagramServiceTest {
     @Mock
     private DiagramRepository repository;
 
+    private static final UUID GENERATED_ID = UUID.fromString("01900000-0000-7000-8000-000000000004");
+
     private DiagramService service;
 
     @BeforeEach
     void setUp() {
-        service = new DiagramService(repository);
+        service = new DiagramService(repository, () -> GENERATED_ID);
     }
 
     @Test
     void createDiagramUsesDefaultDataAndPrivateVisibility() {
-        when(repository.save(any(Diagram.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(repository.insert(any(Diagram.class))).thenAnswer(invocation -> invocation.getArgument(0));
         Diagram diagram = new Diagram();
         diagram.setTitle("Orders");
         diagram.setDiagramType(DiagramType.ERD);
@@ -52,7 +54,9 @@ class DiagramServiceTest {
         assertEquals(DiagramData.EMPTY, created.getData());
         assertFalse(created.isPublic());
         assertEquals(1, created.getVersion());
-        verify(repository).save(diagram);
+        assertEquals(GENERATED_ID, created.getId());
+        verify(repository).insert(diagram);
+        verify(repository, never()).save(any(Diagram.class));
     }
 
     @Test

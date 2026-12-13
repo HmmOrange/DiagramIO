@@ -135,6 +135,31 @@ class JpaRepositoriesIntegrationTest {
     }
 
     @Test
+    void insertKeepsApplicationGeneratedIdAndVersion() {
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+
+        Diagram inserted = diagramRepository.insert(
+                new Diagram(id, "App id", DiagramType.UML, DATA, 1, false, SEED_USER, SEED_USER, now, now));
+
+        assertThat(inserted.getId()).isEqualTo(id);
+        assertThat(inserted.getVersion()).isEqualTo(1);
+        assertThat(diagramRepository.findById(id)).get().extracting(Diagram::getTitle).isEqualTo("App id");
+    }
+
+    @Test
+    void insertWithExistingIdFailsAndKeepsStoredDiagram() {
+        Diagram existing = newDiagram();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+
+        assertThatThrownBy(() -> diagramRepository.insert(new Diagram(existing.getId(), "Duplicate",
+                DiagramType.UML, DATA, 1, false, SEED_USER, SEED_USER, now, now)))
+                .isInstanceOf(RuntimeException.class);
+        assertThat(diagramRepository.findById(existing.getId())).get()
+                .extracting(Diagram::getTitle).isEqualTo("Shop ERD");
+    }
+
+    @Test
     void updateWithExpectedVersionSucceeds() {
         Diagram diagram = newDiagram();
         diagram.setData(DiagramData.fromStorage("{\"nodes\": [], \"edges\": [{\"id\": \"e1\"}]}"));
@@ -285,8 +310,8 @@ class JpaRepositoriesIntegrationTest {
 
     private Diagram diagramAt(String title, DiagramType type, boolean isPublic, Instant updatedAt) {
         Instant created = updatedAt.minusSeconds(100);
-        return diagramRepository.save(
-                new Diagram(null, title, type, DATA, 1, isPublic, SEED_USER, SEED_USER, created, updatedAt));
+        return diagramRepository.insert(
+                new Diagram(UUID.randomUUID(), title, type, DATA, 1, isPublic, SEED_USER, SEED_USER, created, updatedAt));
     }
 
     private DiagramShare newShare(UUID diagramId) {
@@ -296,8 +321,8 @@ class JpaRepositoriesIntegrationTest {
 
     private Diagram newDiagram() {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        Diagram diagram = new Diagram(null, "Shop ERD", DiagramType.ERD, DATA, 1, false, SEED_USER, SEED_USER, now, now);
-        return diagramRepository.save(diagram);
+        Diagram diagram = new Diagram(UUID.randomUUID(), "Shop ERD", DiagramType.ERD, DATA, 1, false, SEED_USER, SEED_USER, now, now);
+        return diagramRepository.insert(diagram);
     }
 
     private DiagramVersion snapshot(UUID diagramId, int number) {
