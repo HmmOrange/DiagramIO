@@ -5,7 +5,7 @@ Browser client for the DiagramIO REST API: React + TypeScript, built with Vite. 
 ## Requirements
 
 - Node.js 20.19 or newer (includes npm).
-- The backend running on `http://localhost:8080`. See section 5 of the [root README](../README.md) (`docker compose up -d --build` after setting `JWT_SECRET` in `.env`).
+- The backend running on `http://127.0.0.1:8080`. Set the four secrets in `.env` as described in section 5 of the [root README](../README.md), then run `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build --wait` from the repository root.
 
 ## Run in development
 

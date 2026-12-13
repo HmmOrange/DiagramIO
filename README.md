@@ -54,7 +54,7 @@ src/main/java/com/diagramio/
 ├── domain/          auth, user, diagram, version, share, access (Caller, ShareRole), exception
 ├── infrastructure/  auth, user, diagram, version, share (entity, JpaRepository, RepositoryAdapter), security
 └── config/          AuthConfig, DiagramConfig, DiagramVersionConfig, ShareConfig, SecurityConfig, OpenApiConfig
-src/main/resources/db/migration/   V1__create_tables.sql, V2__seed_sample_user.sql, V3__create_refresh_tokens.sql
+src/main/resources/db/migration/   V1–V5, gồm cả migration vô hiệu hóa tài khoản mẫu
 ```
 
 Một số điểm thiết kế chính:
@@ -126,35 +126,45 @@ Mọi lỗi trả cùng một khung JSON:
 
 ## 5. Cách chạy
 
-Chỉ cần Docker để chạy toàn bộ hệ thống. Muốn chạy app từ IDE hoặc chạy test thì cần thêm JDK 21.
+### Chạy local bằng Docker Compose
 
-Chạy toàn bộ bằng Docker:
+Tạo `.env` từ [.env.example](.env.example) cho lần đầu. Chạy `openssl rand -hex 32` **bốn lần**, điền bốn giá trị riêng vào `POSTGRES_PASSWORD` (quản trị), `MIGRATOR_DB_PASSWORD` (Flyway), `APP_DB_PASSWORD` (ứng dụng) và `JWT_SECRET` (ký JWT). Compose kiểm tra cả bốn biến trước khi khởi động. Giữ `.env` ngoài Git.
 
 ```bash
-cp .env.example .env
-openssl rand -base64 48         # điền kết quả vào JWT_SECRET trong .env
-docker compose up -d --build    # chạy sau khi đã lưu JWT_SECRET vào .env
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build --wait
+curl -fsS http://127.0.0.1:8080/api/v1/health
 ```
 
-App chạy ở `http://localhost:8080` (đổi bằng `APP_PORT`). Flyway tự tạo bảng và tài khoản mẫu `uet@gmail.com` / `uet123456` ở lần chạy đầu. Container app có healthcheck gọi `/api/v1/health`.
+File dev chỉ mở cổng trên loopback. `APP_PORT` mặc định là 8080 và `POSTGRES_PORT` là 5432. Để chạy song song nhiều môi trường, dùng `-p <tên>`, `--env-file <file>` và cổng khác nhau. Dùng cùng tên project và cặp file Compose khi chạy `down` để giữ đúng volume.
 
-Chạy app từ IDE khi đang phát triển: cấu hình `JWT_SECRET` trong `.env` như trên, chạy riêng CSDL bằng `docker compose up -d postgres`, rồi chạy `DiagramioApplication` (hoặc `./mvnw spring-boot:run`). App tự đọc file `.env`, nên `SPRING_DATASOURCE_URL` phải trỏ đúng cổng `POSTGRES_PORT`. Hai cách chạy dùng chung cổng 8080, không chạy cùng lúc.
-
-| Biến trong `.env` | Ý nghĩa |
-|---|---|
-| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Tài khoản và tên CSDL; mật khẩu chỉ có tác dụng ở lần đầu tạo volume |
-| `POSTGRES_PORT`, `APP_PORT` | Cổng mở ra máy cho CSDL và app |
-| `SPRING_DATASOURCE_*` | Kết nối CSDL khi chạy app từ IDE |
-| `JWT_SECRET` | Khóa ký JWT bắt buộc ở mọi môi trường chạy app, tối thiểu 32 byte UTF-8. App từ chối giá trị trống và các giá trị mặc định hoặc mẫu cũ. |
-
-App kiểm tra khóa JWT ngay khi khởi động, trước khi kết nối PostgreSQL hoặc chạy Flyway.
-
-Thử nhanh bằng `curl`:
+**Chạy từ IDE với JDK 21.** Khởi động DB và chạy migration bằng lệnh bên dưới. Sau đó chạy `DiagramioApplication` với `SPRING_PROFILES_ACTIVE=dev` từ thư mục gốc, hoặc dùng Maven Wrapper.
 
 ```bash
-TOKEN=$(curl -s -X POST localhost:8080/api/v1/auth/login -H "Content-Type: application/json" \
-  -d '{"email":"uet@gmail.com","password":"uet123456"}' | jq -r .accessToken)
-curl -s -X POST localhost:8080/api/v1/diagrams -H "Authorization: Bearer $TOKEN" \
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm migrate
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+Profile `dev` đọc `.env` theo cú pháp Java Properties. Dùng giá trị hex trực tiếp, tránh dấu nháy và nội suy shell. Chạy lại bước `migrate` sau khi thêm migration. Người dùng mới đăng ký qua `POST /api/v1/auth/register` hoặc giao diện web.
+
+### Triển khai và nâng cấp
+
+`docker compose up -d --build --wait` dùng profile `prod`. App và PostgreSQL chỉ phục vụ trong mạng Compose. Kiểm tra nội bộ bằng `docker compose exec app wget -qO- http://127.0.0.1:8080/api/v1/health`. Gateway public thuộc ADR-001. Prod tắt Swagger và đọc cấu hình từ biến môi trường.
+
+- Compose chạy `postgres` → `db-init` → `migrate` → `app`. Flyway chạy trong container riêng. Chỉ app nhận `JWT_SECRET`. Bộ triển khai gồm cả `deploy/db/` và `src/main/resources/db/migration/`, được mount chỉ đọc.
+- **Khi nâng cấp volume cũ**, sao lưu và dừng bản app cũ trước. Giữ đúng tên project, `POSTGRES_DB`, `POSTGRES_USER` (bản cũ mặc định là `root`) và mật khẩu thực tế của volume. Bỏ các biến `SPRING_DATASOURCE_*` cũ trong IDE và `.env` để dev dùng role `diagramio_app`. V5 vô hiệu đăng nhập tài khoản mẫu, thu hồi refresh token và giữ dữ liệu liên quan. Access token đã phát hành có hiệu lực tới khi hết hạn, mặc định 15 phút.
+- **Đổi mật khẩu trên volume đã tạo**. Dùng `docker compose exec postgres psql -U <admin> -d <db>`, chạy `\password <role>` cho role cần đổi, cập nhật biến tương ứng rồi chạy lại Compose. Các role là quản trị viên, `diagramio_migrator` và `diagramio_app`. Script chỉ đặt mật khẩu lúc tạo role. Nếu volume dùng mật khẩu mặc định cũ, đổi mật khẩu quản trị trước khi đưa vào sử dụng.
+- **Thêm bảng**. Cấp quyền cần thiết cho `diagramio_app` trong [afterMigrate.sql](deploy/db/callbacks/afterMigrate.sql). Xem [ADR-012](docs/adr/012-file-deploy-va-secret.md) để biết cách kiểm tra quyền.
+
+### Thử API ở môi trường dev
+
+```bash
+PASSWORD=$(openssl rand -hex 24)
+ACCOUNT=$(jq -n --arg name "demo-$(openssl rand -hex 6)" --arg pw "$PASSWORD" \
+  '{username: $name, email: ($name + "@example.com"), password: $pw}')
+curl -fsS http://127.0.0.1:8080/api/v1/auth/register -H "Content-Type: application/json" -d "$ACCOUNT"
+TOKEN=$(curl -fsS http://127.0.0.1:8080/api/v1/auth/login -H "Content-Type: application/json" \
+  -d "$(echo "$ACCOUNT" | jq 'del(.username)')" | jq -r .accessToken)
+curl -fsS http://127.0.0.1:8080/api/v1/diagrams -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" -d '{"title":"Shop ERD","diagramType":"ERD"}'
 ```
 
