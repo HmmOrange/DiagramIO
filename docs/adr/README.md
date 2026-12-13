@@ -52,7 +52,7 @@ Người phụ trách theo [PLAN.md](../../claude/PLAN.md): A là triển khai v
 | [013](013-cors-allowlist.md) | CORS allowlist | Proposed | A | P1 |
 | [014](014-restore-an-toan.md) | Snapshot để restore an toàn | Proposed | B | P2 |
 | [015](015-actuator-prometheus.md) | Actuator và Prometheus | Proposed | C | P0 |
-| [016](016-feature-flag-ablation.md) | Feature flag cho đo ablation | Proposed | C | P1 |
+| [016](016-feature-flag-ablation.md) | Quy ước cờ `app.features.*` để đo ablation trên cùng một bản build | Accepted | C | P1 |
 | [017](017-quy-trinh-adr.md) | Ghi quyết định kiến trúc bằng ADR trong repo, kiểm cấu trúc bằng CI | Accepted | C | P0 |
 | [018](018-backup-replica-sharding-db.md) | Backup, replica và sharding cho DB | Proposed | A + B | P3 |
 | [019](019-clustering-deploy.md) | Clustering cho deploy | Proposed | Chưa gán | P3 |
