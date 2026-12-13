@@ -4,7 +4,7 @@
 - **Người phụ trách:** B
 - **Mục PLAN:** 5 (tầng 3, P2)
 - **Phụ thuộc:** ADR-016
-- **Cờ:** `app.features.data.snapshot-db-copy` (mặc định `false`)
+- **Cờ:** `app.features.data.snapshot-db-copy` (mặc định `true`)
 
 ## Bối cảnh
 
