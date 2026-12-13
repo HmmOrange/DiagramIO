@@ -1,5 +1,7 @@
 package com.diagramio.config;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.SortedMap;
@@ -14,8 +16,6 @@ import org.springframework.boot.context.properties.source.ConfigurationPropertyS
 import org.springframework.boot.context.properties.source.IterableConfigurationPropertySource;
 import org.springframework.context.ApplicationListener;
 import org.springframework.core.env.ConfigurableEnvironment;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * Ghi một dòng log liệt kê các cờ ablation {@code app.features.*} đang có hiệu lực khi app sẵn sàng (ADR-016).
@@ -74,7 +74,7 @@ public class FeatureFlagsReporter implements ApplicationListener<ApplicationRead
     static String logLine(SortedMap<String, String> flags) {
         try {
             return LOG_PREFIX + JSON.writeValueAsString(flags);
-        } catch (JacksonException e) {
+        } catch (JsonProcessingException e) {
             throw new IllegalStateException("Cannot serialize feature flags", e);
         }
     }

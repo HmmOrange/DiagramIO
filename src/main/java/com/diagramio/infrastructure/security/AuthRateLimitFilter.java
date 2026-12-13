@@ -2,6 +2,8 @@ package com.diagramio.infrastructure.security;
 
 import com.diagramio.infrastructure.security.AuthRateLimiter.AuthEndpoint;
 import com.diagramio.infrastructure.security.AuthRateLimiter.RateLimitResult;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
@@ -23,9 +25,6 @@ import java.util.HexFormat;
 import java.util.Locale;
 import org.springframework.http.HttpMethod;
 import org.springframework.web.filter.OncePerRequestFilter;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * Filter rate limit cho {@code POST /api/v1/auth/login}, {@code /register}, {@code /refresh-token}.
@@ -116,22 +115,22 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             return switch (endpoint) {
                 case LOGIN, REGISTER -> {
                     JsonNode emailNode = root.get("email");
-                    if (emailNode == null || !emailNode.isString()) {
+                    if (emailNode == null || !emailNode.isTextual()) {
                         yield null;
                     }
-                    String normalized = emailNode.asString().trim().toLowerCase(Locale.ROOT);
+                    String normalized = emailNode.asText().trim().toLowerCase(Locale.ROOT);
                     yield normalized.isEmpty() ? null : normalized;
                 }
                 case REFRESH -> {
                     JsonNode tokenNode = root.get("refreshToken");
-                    if (tokenNode == null || !tokenNode.isString()) {
+                    if (tokenNode == null || !tokenNode.isTextual()) {
                         yield null;
                     }
-                    String trimmed = tokenNode.asString().trim();
+                    String trimmed = tokenNode.asText().trim();
                     yield trimmed.isEmpty() ? null : sha256(trimmed);
                 }
             };
-        } catch (JacksonException ignored) {
+        } catch (IOException ignored) {
             // Body JSON hỏng: vẫn đã kiểm giới hạn theo IP ở trên, để Spring MVC trả 400 bình thường.
             return null;
         }

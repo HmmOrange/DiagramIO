@@ -26,12 +26,12 @@ Pha 1 không làm: giao diện frontend và canvas; cộng tác thời gian th�
 
 | Thành phần | Lựa chọn |
 |---|---|
-| Ngôn ngữ, framework | Java 21, Spring Boot 4.0 (Web MVC, Validation, Security) |
+| Ngôn ngữ, framework | Java 21, Spring Boot 3.4.5 (Web MVC, Validation, Security) |
 | CSDL | PostgreSQL 15, Spring Data JPA, Flyway quản lý schema |
 | Xác thực | JWT (jjwt), BCrypt, refresh token lưu dạng SHA-256 |
 | Tài liệu API | springdoc-openapi (Swagger UI) |
 | Đóng gói | Docker, Docker Compose |
-| Kiểm thử | JUnit 6 (Jupiter), Mockito, MockMvc, Testcontainers, ArchUnit |
+| Kiểm thử | JUnit 5 (Jupiter), Mockito, MockMvc, Testcontainers, ArchUnit |
 
 ## 3. Kiến trúc
 
