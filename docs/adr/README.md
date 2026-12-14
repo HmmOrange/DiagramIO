@@ -49,7 +49,7 @@ Người phụ trách theo [PLAN.md](../../claude/PLAN.md): A là triển khai v
 | [010](010-refresh-token-family.md) | Refresh token family và phát hiện dùng lại | Proposed | C | P1 |
 | [011](011-gioi-han-body-413.md) | Trả 413 trước khi parse body | Accepted | A | P0 |
 | [012](012-file-deploy-va-secret.md) | File deploy và quản lý secret | Accepted | A | P0 |
-| [013](013-cors-allowlist.md) | CORS allowlist | Proposed | A | P1 |
+| [013](013-cors-allowlist.md) | CORS allowlist | Accepted | A | P1 |
 | [014](014-restore-an-toan.md) | Snapshot để restore an toàn | Proposed | B | P2 |
 | [015](015-actuator-prometheus.md) | Actuator và Prometheus | Proposed | C | P0 |
 | [016](016-feature-flag-ablation.md) | Quy ước cờ `app.features.*` để đo ablation trên cùng một bản build | Accepted | C | P1 |

@@ -76,3 +76,7 @@ và `jcmd GC.run` trước mỗi mẫu, không phản ánh đỉnh bộ nhớ kh
 Compose đã qua `config`. Máy đo không có Docker Engine để chạy toàn bộ stack bằng container.
 Trong bản sao kiểm thử dùng PostgreSQL tạm thay cho Testcontainers, Maven `verify` đạt
 546/546 test. OpenAPI xuất từ JAR khớp file trong repo, cả 10 thao tác nhận body có mô tả lỗi 413.
+
+Đo lại ngày 14/12/2026 với `data.snapshot-db-copy=true`, JAR `-Xmx256m` và Nginx loopback.
+Notebook gửi tới `/api/v1/diagrams` để giới hạn tần suất đăng nhập không chen vào phép đo.
+Cả 60/60 request trả 413. Heap sau GC lần lượt là 39,201 → 39,269 → 39,273 → 39,275 MiB.

@@ -44,14 +44,15 @@ log = os.getenv("A_APP_LOG")
 app_log = (Path(log).read_text(encoding="utf8", errors="replace") if log else
            subprocess.check_output(compose + ["logs", "--no-color", "app"], cwd=root, encoding="utf8"))
 flags = bm.flags_from_log(app_log)
-bm.check_flags({}, flags)
+bm.check_flags({"data.snapshot-db-copy": True}, flags)
 ports = {k: int(os.getenv(f"A_{k}_PORT", default))
          for k, default in (("APP", 18080), ("GATEWAY", 18082), ("MANAGEMENT", 18081))}
 urls = {k: f"http://127.0.0.1:{port}" for k, port in ports.items()}
 print(ports, flags)
 """),
     cell("code", """
-path = "/api/v1/auth/login"
+# Dùng đường không có limit_req để 429 không che mất kết quả 413.
+path = "/api/v1/diagrams"
 payload = b"{}" + b" " * (3 * 1024 * 1024 - 2)
 
 def probe(target, chunked):
@@ -110,10 +111,27 @@ meta = bm.run_meta("ADR-011", flags, repo=root, body_bytes=len(payload), request
 print("Heap (MiB)", samples)
 print(bm.save_run_meta(root / "target/results/adr011", meta))
 """),
+    cell("markdown", """
+## ADR-013 · CORS qua Nginx
+
+Chạy sau ô cấu hình. Môi trường riêng của A cho phép origin Playwright trên loopback.
+Kiểm tra OPTIONS không cần token, origin lạ, header và phương thức không hợp lệ cùng GET cùng origin.
+"""),
+    cell("code", """
+import deploy_checks as checks
+
+cors_result = checks.cors(urls["GATEWAY"])
+print(cors_result)
+bm.save_run_meta(root / "target/results/adr013", bm.run_meta("ADR-013", flags, repo=root, cors=cors_result))
+"""),
 ]
 
 if __name__ == "__main__":
     output = Path(__file__).resolve().parents[1] / "diagramio-deploy.ipynb"
     notebook = {"cells": cells, "nbformat": 4, "nbformat_minor": 4,
                 "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}}}
+    if output.exists():
+        runs = json.loads(output.read_text(encoding="utf8"))["metadata"].get("diagramio")
+        if runs:
+            notebook["metadata"]["diagramio"] = runs
     output.write_text(json.dumps(notebook, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
