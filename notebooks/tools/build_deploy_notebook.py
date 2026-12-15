@@ -124,6 +124,35 @@ cors_result = checks.cors(urls["GATEWAY"])
 print(cors_result)
 bm.save_run_meta(root / "target/results/adr013", bm.run_meta("ADR-013", flags, repo=root, cors=cors_result))
 """),
+    cell("markdown", """
+## ADR-001 · Replica và mất một tiến trình
+
+Các ô lab dưới đây chạy độc lập với stack Compose. Build JAR trước bằng
+`./mvnw -DskipTests package`. Cần JDK 21 (java, javac), Nginx 1.30.9, PostgreSQL 15
+(initdb, pg_ctl), Python 3.12 với requests và psutil. Đặt PG_BIN là thư mục bin của PostgreSQL,
+NGINX_BIN là đường dẫn tuyệt đối tới nginx nếu chúng chưa có trong PATH.
+
+Lab tự tạo database và tiến trình trên loopback. Không dừng container của người dùng.
+Mỗi cấu hình đo một GET public với 4 client, làm nóng 2 giây rồi đo 5 giây. Đếm mã trả về
+và phân bố upstream. Kịch bản cuối dừng đột ngột một JVM ngẫu nhiên giữa lượt đo 8 giây.
+"""),
+    cell("code", """
+from pathlib import Path
+import sys
+
+root = Path.cwd()
+if root.name == "notebooks":
+    root = root.parent
+sys.path.insert(0, str(root / "notebooks/tools"))
+sys.path.insert(0, str(root / "scripts"))
+from deploy_lab import Lab
+import deploy_checks as checks
+"""),
+    cell("code", """
+with Lab() as lab:
+    lab.record("ADR-013", cors=checks.cors(lab.url))
+    checks.replicas(lab)
+"""),
 ]
 
 if __name__ == "__main__":

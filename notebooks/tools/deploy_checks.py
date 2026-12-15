@@ -1,4 +1,10 @@
 """Phép đo phía client cho notebook triển khai."""
+from concurrent.futures import ThreadPoolExecutor
+from collections import Counter
+import math
+import secrets
+import threading
+import time
 import requests
 
 
@@ -30,3 +36,102 @@ def cors(url, allowed="http://127.0.0.1:4173"):
     assert r.status_code == 200 and "Access-Control-Allow-Origin" not in r.headers
     results["same_origin"] = r.status_code
     return results
+
+
+def diagram(url, nodes=32):
+    """Chỉ dùng với DB tạm. Các replica đọc cùng một sơ đồ public."""
+    api = url + "/api/v1"
+    name = "lab" + secrets.token_hex(6)
+    account = {"email": name + "@example.com", "password": secrets.token_urlsafe(18)}
+    with requests.Session() as client:
+        client.post(api + "/auth/register", json=dict(account, username=name), timeout=10).raise_for_status()
+        login = client.post(api + "/auth/login", json=account, timeout=10)
+        login.raise_for_status()
+        client.headers["Authorization"] = "Bearer " + login.json()["accessToken"]
+        body = {"title": "Replica test", "diagramType": "UML"}
+        created = client.post(api + "/diagrams", json=body, timeout=10)
+        created.raise_for_status()
+        endpoint = api + "/diagrams/" + created.json()["id"]
+        data = {"nodes": [{"id": str(i), "label": f"Customer {i}", "type": "entity",
+                           "x": i % 50, "y": i // 50} for i in range(nodes)], "edges": []}
+        saved = client.put(endpoint, json=dict(body, isPublic=True, data=data, version=created.json()["version"]),
+                           timeout=15)
+        saved.raise_for_status()
+    return endpoint
+
+
+def load(endpoint, seconds=5, change=None, clients=4, retry_disconnect=False):
+    """Đo theo đồng hồ monotonic, bao gồm thời gian thay đổi topology và chờ request cuối."""
+    done = threading.Event()
+    start = threading.Barrier(clients + 1, timeout=20)
+
+    def worker():
+        times, codes = [], Counter()
+        retries = 0
+        with requests.Session() as client:
+            client.headers["Accept-Encoding"] = "identity"
+            start.wait()
+            while not done.is_set():
+                before = time.perf_counter()
+                try:
+                    try:
+                        r = client.get(endpoint, timeout=6, allow_redirects=False)
+                    except requests.ConnectionError:
+                        if not retry_disconnect:
+                            raise
+                        # GET only. An idle keep-alive socket may close during Nginx reload.
+                        retries += 1
+                        r = client.get(endpoint, timeout=6, allow_redirects=False)
+                    codes[str(r.status_code)] += 1
+                except requests.RequestException as exc:
+                    codes["network_" + type(exc).__name__] += 1
+                times.append((time.perf_counter() - before) * 1000)
+        return times, codes, retries
+
+    with ThreadPoolExecutor(clients) as pool:
+        workers = [pool.submit(worker) for _ in range(clients)]
+        started = time.perf_counter()
+        start.wait()
+        try:
+            time.sleep(seconds / 2)
+            if change:
+                change()
+            time.sleep(seconds / 2)
+        finally:
+            done.set()
+    elapsed = time.perf_counter() - started
+    times, codes = [], Counter()
+    retries = 0
+    for worker_result in workers:
+        part, counts, retried = worker_result.result()
+        retries += retried
+        times.extend(part)
+        codes.update(counts)
+    times.sort()
+    return dict(clients=clients, seconds=round(elapsed, 2), statuses=dict(codes), connection_retries=retries,
+                rps=round(codes["200"] / elapsed, 1), p95_ms=round(times[math.ceil(.95 * len(times)) - 1], 2),
+                pct_5xx=round(100 * sum(c for k, c in codes.items() if k.startswith("5")) / len(times), 3))
+
+
+def replicas(lab):
+    endpoint = diagram(lab.url)
+    hits = lab.dir / "logs/hits.log"
+    rows = []
+    for count in (1, 2, 3):
+        if count > 1:
+            lab.add()
+            lab.route(list(lab.apps))
+        load(endpoint, seconds=2)
+        offset = hits.stat().st_size
+        row = load(endpoint)
+        with hits.open("rb") as f:
+            f.seek(offset)
+            lines = f.read().decode().splitlines()
+        row["distribution"] = [sum(line.startswith(f"127.0.0.1:{p} 200") for line in lines) for p in lab.apps]
+        assert all(row["distribution"]) and set(row["statuses"]) == {"200"}, row
+        print(count, row, flush=True)
+        rows.append(row)
+    victim = secrets.choice(list(lab.apps))
+    failover = load(endpoint, seconds=8, change=lambda: lab.stop(victim, abrupt=True))
+    requests.get(endpoint, timeout=6).raise_for_status()
+    lab.record("ADR-001", scale=rows, failover=failover)

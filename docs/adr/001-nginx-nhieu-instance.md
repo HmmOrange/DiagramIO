@@ -1,6 +1,6 @@
 # ADR-001: Nginx gateway trước nhiều instance app
 
-- **Trạng thái:** Proposed
+- **Trạng thái:** Accepted
 - **Người phụ trách:** A
 - **Mục PLAN:** 1 (tầng 3, P1)
 - **Phụ thuộc:** ADR-012, ADR-011, ADR-013, ADR-015
@@ -63,5 +63,19 @@ CI job `Deployment and security checks` chạy compose prod với `--scale app=2
 | 40 POST `/api/v1/auth/login` liên tiếp | Có phản hồi `429` kèm `Retry-After: 2` từ gateway |
 | Dừng một replica rồi gửi 20 GET `/api/v1/health` | Cả 20 trả 200 |
 
-TODO: chạy kịch bản scale 1/2/3 replica (RPS, p95) và tắt replica khi đang tải trong
-`notebooks/diagramio-deploy.ipynb`, ghi kết quả vào đây rồi chuyển sang Accepted.
+[CI sau PR #5](https://github.com/HmmOrange/DiagramIO/actions/runs/49135166379) đạt kiểm tra
+triển khai. Ngày 14/12/2026, [notebook](../../notebooks/diagramio-deploy.ipynb) đo GET cùng
+một sơ đồ public 32 node, 4 client, làm nóng 2 giây và đo 5 giây mỗi cấu hình.
+JDK 21, PostgreSQL 15.15, Nginx 1.30.9 một worker trên Windows. Mỗi JVM dùng Xmx 256 MiB
+và ActiveProcessorCount=2. Lab dùng địa chỉ loopback tĩnh thay cho DNS Docker và không dùng
+shared zone của upstream. Tên vùng rate limit đổi sau reload trên Windows.
+
+| Replica | RPS thành công | p95 (ms) | Số HTTP 200 theo upstream | 5xx |
+|---|---:|---:|---|---:|
+| 1 | 866,0 | 6,77 | 4332 | 0 |
+| 2 | 828,2 | 7,20 | 2202 / 1944 | 0 |
+| 3 | 781,4 | 7,89 | 1802 / 1086 / 1022 | 0 |
+
+Tắt đột ngột một JVM ngẫu nhiên giữa lượt 8 giây với 3 replica, cả 7192 GET trả 200,
+không lỗi mạng. Nginx đã chia tải và duy trì lượt đọc khi mất một app. Trong phép đo ngắn
+trên cùng máy, thêm replica không tăng RPS. Không dùng số liệu này để dự báo năng lực production.
