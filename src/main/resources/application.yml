@@ -14,6 +14,8 @@ logging:
     org.springframework.web: INFO
 
 server:
+  compression:
+    enabled: false # ADR-009: chỉ Nginx nén những phản hồi đã chọn.
   tomcat:
     # Cho client gửi 3 MiB nhận đủ JSON 413 trước khi đóng kết nối. Đây là trần đọc bỏ sau khi từ chối.
     max-swallow-size: 4MB

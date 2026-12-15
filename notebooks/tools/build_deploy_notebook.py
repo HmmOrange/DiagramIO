@@ -153,6 +153,17 @@ with Lab() as lab:
     lab.record("ADR-013", cors=checks.cors(lab.url))
     checks.replicas(lab)
 """),
+    cell("markdown", """
+## ADR-009 · Gzip cho JSON
+
+Chạy ô import lab phía trên. Cùng URL sơ đồ 3.000 node, thay Accept-Encoding giữa
+identity và gzip. So sánh byte body trước giải nén, kiểm nội dung giống hệt và tính
+CPU user + system của Nginx cho mỗi nhóm 120 GET. Không tính header hoặc CPU của client.
+"""),
+    cell("code", """
+with Lab() as lab:
+    checks.compression(lab)
+"""),
 ]
 
 if __name__ == "__main__":

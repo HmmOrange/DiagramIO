@@ -1,6 +1,7 @@
 """Phép đo phía client cho notebook triển khai."""
 from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
+import gzip
 import math
 import secrets
 import threading
@@ -38,7 +39,7 @@ def cors(url, allowed="http://127.0.0.1:4173"):
     return results
 
 
-def diagram(url, nodes=32):
+def diagram(url, nodes=32, check_gzip=False):
     """Chỉ dùng với DB tạm. Các replica đọc cùng một sơ đồ public."""
     api = url + "/api/v1"
     name = "lab" + secrets.token_hex(6)
@@ -47,6 +48,8 @@ def diagram(url, nodes=32):
         client.post(api + "/auth/register", json=dict(account, username=name), timeout=10).raise_for_status()
         login = client.post(api + "/auth/login", json=account, timeout=10)
         login.raise_for_status()
+        if check_gzip:
+            assert "Content-Encoding" not in login.headers
         client.headers["Authorization"] = "Bearer " + login.json()["accessToken"]
         body = {"title": "Replica test", "diagramType": "UML"}
         created = client.post(api + "/diagrams", json=body, timeout=10)
@@ -57,6 +60,9 @@ def diagram(url, nodes=32):
         saved = client.put(endpoint, json=dict(body, isPublic=True, data=data, version=created.json()["version"]),
                            timeout=15)
         saved.raise_for_status()
+        if check_gzip:
+            assert saved.headers["Content-Encoding"] == "gzip"
+            check_versions(client, endpoint, api)
     return endpoint
 
 
@@ -135,3 +141,54 @@ def replicas(lab):
     failover = load(endpoint, seconds=8, change=lambda: lab.stop(victim, abrupt=True))
     requests.get(endpoint, timeout=6).raise_for_status()
     lab.record("ADR-001", scale=rows, failover=failover)
+
+
+def check_versions(client, endpoint, api):
+    versions = endpoint + "/versions"
+    snap = client.post(versions, json={"note": "compression"}, timeout=10)
+    snap.raise_for_status()
+    item = versions + "/" + snap.json()["id"]
+    share = client.post(endpoint + "/shares", json={"role": "view"}, timeout=10)
+    share.raise_for_status()
+    assert snap.status_code == 201 and "Content-Encoding" not in snap.headers
+    for r in (client.get(item, timeout=10), client.post(item + "/restore", timeout=10),
+              client.get(api + "/shares/" + share.json()["shareToken"], timeout=10)):
+        assert r.ok and r.headers.get("Content-Encoding") == "gzip", (r.status_code, len(r.content))
+    for path in (versions, api + "/diagrams/public", endpoint + "/shares"):
+        r = client.get(path, timeout=10)
+        r.raise_for_status()
+        assert "Content-Encoding" not in r.headers
+
+
+def compression(lab, requests_per_mode=120):
+    import psutil
+
+    master = psutil.Process(lab.proxy.pid)
+
+    def cpu():
+        processes = [master, *master.children(recursive=True)]
+        return sum(t.user + t.system for t in (p.cpu_times() for p in processes))
+
+    endpoint = diagram(lab.url, nodes=3000, check_gzip=True)
+    rows = {}
+    with requests.Session() as client:
+        def fetch(encoding):
+            with client.get(endpoint, headers={"Accept-Encoding": encoding}, stream=True, timeout=10) as r:
+                r.raise_for_status()
+                assert r.headers.get("Content-Encoding", "identity") == encoding
+                assert "accept-encoding" in r.headers.get("Vary", "").lower()
+                return r.raw.read(decode_content=False)
+
+        expected = fetch("identity")
+        for mode in ("identity", "gzip"):
+            for _ in range(5):
+                fetch(mode)
+            total = 0
+            start = cpu()
+            for _ in range(requests_per_mode):
+                payload = fetch(mode)
+                total += len(payload)
+                assert (gzip.decompress(payload) if mode == "gzip" else payload) == expected
+            rows[mode] = dict(bytes_per_response=total / requests_per_mode,
+                              nginx_cpu_ms=round((cpu() - start) * 1000, 2))
+    lab.record("ADR-009", requests_per_mode=requests_per_mode, **rows)
