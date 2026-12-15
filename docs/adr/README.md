@@ -38,7 +38,7 @@ Người phụ trách theo [PLAN.md](../../claude/PLAN.md): A là triển khai v
 | ADR | Tiêu đề | Trạng thái | Người phụ trách | Ưu tiên |
 |---|---|---|---|---|
 | [001](001-nginx-nhieu-instance.md) | Nginx gateway trước nhiều instance app | Accepted | A | P1 |
-| [002](002-graceful-shutdown-rolling-update.md) | Graceful shutdown và rolling update | Proposed | A | P1 |
+| [002](002-graceful-shutdown-rolling-update.md) | Graceful shutdown và rolling update | Accepted | A | P1 |
 | [003](003-index-database.md) | Rà soát và bổ sung index | Proposed | B | P1 |
 | [004](004-keyset-cursor-pagination.md) | Keyset cursor pagination cho danh sách sơ đồ | Proposed | B | P2 |
 | [005](005-snapshot-restore-chep-jsonb-trong-db.md) | Snapshot và restore chép JSONB ngay trong DB | Proposed | B | P2 |

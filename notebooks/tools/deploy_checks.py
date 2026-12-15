@@ -192,3 +192,21 @@ def compression(lab, requests_per_mode=120):
             rows[mode] = dict(bytes_per_response=total / requests_per_mode,
                               nginx_cpu_ms=round((cpu() - start) * 1000, 2))
     lab.record("ADR-009", requests_per_mode=requests_per_mode, **rows)
+
+
+def rolling(lab):
+    from rolling_update import roll
+
+    lab.add()
+    original = list(lab.apps)
+    lab.route(original)
+    endpoint = diagram(lab.url)
+    load(endpoint, seconds=2)
+    result = load(endpoint, seconds=4, retry_disconnect=True,
+                  change=lambda: roll(original, lab.add, lab.route, lab.stop))
+    assert set(result["statuses"]) == {"200"}, result
+    assert len(lab.apps) == 2 and set(original).isdisjoint(lab.apps)
+    for port in original:
+        log = (lab.dir / f"{port}.log").read_text(encoding="utf8", errors="replace")
+        assert "Graceful shutdown complete" in log, port
+    lab.record("ADR-002", replaced=len(original), **result)

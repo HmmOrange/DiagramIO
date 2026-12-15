@@ -178,6 +178,8 @@ của Compose và notebook. Dừng môi trường bằng `docker compose -p a -f
 GATEWAY_PORT=127.0.0.1:18082 docker compose -p a up --build --wait --scale app=3
 ```
 
+Với ít nhất hai replica, xem [cách cập nhật từng app](docs/adr/002-graceful-shutdown-rolling-update.md).
+
 ### Thử API ở môi trường dev
 
 ```bash

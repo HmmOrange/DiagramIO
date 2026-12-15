@@ -164,6 +164,19 @@ CPU user + system của Nginx cho mỗi nhóm 120 GET. Không tính header hoặ
 with Lab() as lab:
     checks.compression(lab)
 """),
+    cell("markdown", """
+## ADR-002 · Thay từng replica khi đang tải
+
+Chạy ô import lab. Hai JVM cũ được thay bằng hai JVM mới cùng JAR qua cùng hàm roll
+với script Compose. Đợi worker Nginx cũ thoát và kiểm nhật ký graceful shutdown.
+Không gọi Docker trong ô này. Mọi GET phải trả 200, kể cả lúc chuyển lưu lượng.
+Client được kết nối lại một lần nếu GET gặp ConnectionError, đếm riêng trong
+`connection_retries`. Không thử lại HTTP 5xx. Xem cả kết quả không thử lại trong ADR-002.
+"""),
+    cell("code", """
+with Lab() as lab:
+    checks.rolling(lab)
+"""),
 ]
 
 if __name__ == "__main__":

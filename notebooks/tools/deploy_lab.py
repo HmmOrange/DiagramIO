@@ -171,7 +171,7 @@ public class LabMain {
         # Thay DNS nội bộ Docker bằng các địa chỉ loopback của riêng lần đo này.
         config = (ROOT / "gateway/limits.conf").read_text(encoding="utf8")
         servers = "\n    ".join(f"server 127.0.0.1:{p} max_fails=1 fail_timeout=5s;" for p in ports)
-        config = config.replace("server app:8080 resolve max_fails=1 fail_timeout=5s;", servers)
+        config = config.replace("include /var/run/app.inc;", servers)
         config = config.replace("listen 8080;", f"listen 127.0.0.1:{self.gateway};")
         config = config.replace("resolver 127.0.0.11 valid=5s ipv6=off;", "")
         # Một worker và upstream tĩnh không cần shared zone của DNS Docker.

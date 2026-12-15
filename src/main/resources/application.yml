@@ -1,4 +1,6 @@
 spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 25s
   application:
     name: diagramio
   jpa:
@@ -14,6 +16,7 @@ logging:
     org.springframework.web: INFO
 
 server:
+  shutdown: graceful
   compression:
     enabled: false # ADR-009: chỉ Nginx nén những phản hồi đã chọn.
   tomcat:
