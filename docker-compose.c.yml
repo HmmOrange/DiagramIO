@@ -20,6 +20,11 @@ services:
   app:
     ports:
       - "127.0.0.1:${MANAGEMENT_PORT:-8081}:8081"
+    # Cờ của C (ADR-016): đổi trong .env hoặc trước lệnh, vd. APP_FEATURES_CACHE_MODE=caffeine (ADR-006)
+    environment:
+      APP_FEATURES_CACHE_MODE: ${APP_FEATURES_CACHE_MODE:-off}
+      APP_FEATURES_CACHE_MAXSIZE: ${APP_FEATURES_CACHE_MAXSIZE:-64MB}
+      APP_FEATURES_CACHE_EXPIREAFTERACCESS: ${APP_FEATURES_CACHE_EXPIREAFTERACCESS:-10m}
 
   prometheus:
     image: prom/prometheus:v3.17.0

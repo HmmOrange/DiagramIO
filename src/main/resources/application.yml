@@ -89,4 +89,9 @@ app:
       access: true    # APP_FEATURES_READMODEL_ACCESS: kiểm quyền không đọc data
       list: true      # APP_FEATURES_READMODEL_LIST: danh sách sơ đồ không đọc data
       versions: true  # APP_FEATURES_READMODEL_VERSIONS: lịch sử phiên bản không đọc data
+    # Cache sơ đồ (ADR-006). "off" phải có ngoặc kép, không thì YAML đọc thành false.
+    cache:
+      mode: "off"              # APP_FEATURES_CACHE_MODE: off | caffeine (cache trong từng instance, khóa theo id + version)
+      maxsize: 64MB            # APP_FEATURES_CACHE_MAXSIZE: dung lượng tối đa mỗi instance, ước theo byte JSON
+      expireafteraccess: 10m   # APP_FEATURES_CACHE_EXPIREAFTERACCESS: bỏ entry không được đọc trong khoảng này
 
