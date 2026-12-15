@@ -10,7 +10,24 @@ public interface DiagramRepository {
 
     Optional<Diagram> findById(UUID id);
 
-    /** Chỉ id, owner và trạng thái công khai để kiểm tra quyền; không đọc data của sơ đồ. */
+    /**
+     * Đọc sơ đồ khi đã biết trước {@code expectedVersion} từ {@link #findAccessInfo} (ADR-006/008):
+     * tầng cache tra thẳng theo (id, version) mà không truy vấn {@code findAccessInfo} lần hai.
+     */
+    default Optional<Diagram> findById(UUID id, int expectedVersion) {
+        return findById(id);
+    }
+
+    /**
+     * Cho biết repository có đường tra cứu theo version (như cache) để kiểm tra quyền trên
+     * {@link #findAccessInfo} trước khi tải toàn bộ {@code data}. Mặc định {@code false} để
+     * đường đọc không cache giữ nguyên một truy vấn duy nhất.
+     */
+    default boolean supportsVersionedLookup() {
+        return false;
+    }
+
+    /** Chỉ id, owner, trạng thái công khai và version để kiểm tra quyền; không đọc data của sơ đồ. */
     Optional<DiagramAccessInfo> findAccessInfo(UUID id);
 
     /**

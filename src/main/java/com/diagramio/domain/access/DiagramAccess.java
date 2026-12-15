@@ -5,6 +5,7 @@ import com.diagramio.domain.diagram.DiagramRepository;
 import com.diagramio.domain.exception.DiagramNotFoundException;
 import com.diagramio.domain.exception.ForbiddenException;
 import com.diagramio.domain.exception.UnauthorizedException;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -26,9 +27,30 @@ public class DiagramAccess {
 
     /** Đọc sơ đồ (kèm data) và kiểm tra quyền; trả về sơ đồ nếu được phép. Dùng khi cần nội dung sơ đồ. */
     public Diagram require(UUID diagramId, Caller caller, Permission permission) {
+        if (diagramRepository.supportsVersionedLookup()) {
+            DiagramAccessInfo info = requireAccess(diagramId, caller, permission);
+            return load(info, caller, permission);
+        }
         Diagram diagram = diagramRepository.findById(requireId(diagramId))
                 .orElseThrow(() -> notFound(diagramId));
         check(diagram.accessInfo(), caller, permission);
+        return diagram;
+    }
+
+    /**
+     * Đọc nội dung sơ đồ sau khi đã kiểm tra quyền bằng {@link #requireAccess}: dùng lại {@code version}
+     * đã biết để tầng cache (ADR-006) không phải truy vấn {@code findAccessInfo} lần hai và sẵn sàng cho
+     * ETag (ADR-008). Nếu sơ đồ vừa đổi version giữa hai bước, kiểm tra lại quyền trên trạng thái mới.
+     */
+    public Diagram load(DiagramAccessInfo info, Caller caller, Permission permission) {
+        UUID id = requireId(info == null ? null : info.id());
+        Diagram diagram = (info.version() != null
+                ? diagramRepository.findById(id, info.version())
+                : diagramRepository.findById(id))
+                .orElseThrow(() -> notFound(id));
+        if (!Objects.equals(diagram.getVersion(), info.version())) {
+            check(diagram.accessInfo(), caller, permission);
+        }
         return diagram;
     }
 

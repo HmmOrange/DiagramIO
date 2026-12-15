@@ -20,6 +20,41 @@ services:
   app:
     ports:
       - "127.0.0.1:${MANAGEMENT_PORT:-8081}:8081"
+    # Cờ của C (ADR-016): đổi trong .env hoặc trước lệnh. Cache Redis (ADR-006) cần thêm --profile redis:
+    #   APP_FEATURES_CACHE_MODE=redis docker compose -p c $F --profile redis up --build
+    # Redis không chạy được thì app vẫn chạy, chỉ đọc thẳng CSDL (log "Redis cache lỗi").
+    environment:
+      APP_FEATURES_CACHE_MODE: ${APP_FEATURES_CACHE_MODE:-off}
+      APP_FEATURES_CACHE_TTL: ${APP_FEATURES_CACHE_TTL:-1h}
+      APP_CACHE_REDIS_URL: redis://redis:6379
+
+  # Cache sơ đồ dùng chung (ADR-006): chỉ là cache, không lưu xuống đĩa; đầy thì Redis tự bỏ entry ít dùng (LFU).
+  # Chỉ app trong mạng Compose gọi được, không mở cổng ra máy chủ.
+  redis:
+    image: redis:7.4-alpine
+    profiles: [redis]
+    restart: unless-stopped
+    user: "999:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command:
+      - redis-server
+      - --maxmemory
+      - ${REDIS_MAXMEMORY:-256mb}
+      - --maxmemory-policy
+      - allkeys-lfu
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    mem_limit: ${REDIS_MEM_LIMIT:-384m}
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
   prometheus:
     image: prom/prometheus:v3.17.0

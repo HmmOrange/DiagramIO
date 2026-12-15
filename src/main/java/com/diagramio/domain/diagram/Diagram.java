@@ -41,7 +41,7 @@ public class Diagram {
 
     /** Phần dùng để kiểm tra quyền, không kèm data. */
     public DiagramAccessInfo accessInfo() {
-        return new DiagramAccessInfo(id, ownerId, isPublic);
+        return new DiagramAccessInfo(id, ownerId, isPublic, version);
     }
 
     /**

@@ -45,8 +45,9 @@ class ArchitectureTest {
 
     @Test
     void infrastructureKhongGoiApi() {
+        // Chỉ tầng API của app: thư viện cũng có gói tên api (vd. io.lettuce.core.api của Redis, ADR-006)
         noClasses().that().resideInAPackage("..infrastructure..")
-                .should().dependOnClassesThat().resideInAPackage("..api..")
+                .should().dependOnClassesThat().resideInAPackage("com.diagramio.api..")
                 .check(classes);
     }
 }
