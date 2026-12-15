@@ -177,6 +177,20 @@ Client được kết nối lại một lần nếu GET gặp ConnectionError, �
 with Lab() as lab:
     checks.rolling(lab)
 """),
+    cell("markdown", """
+## ADR-018 · Backup và khôi phục tới một thời điểm
+
+Chạy ô import lab, cần bộ công cụ PostgreSQL 15 đầy đủ và sh (Windows dùng Git for Windows).
+Cụm tạm lưu hàng 1 trong base backup, ghi hàng 2, tạo mốc trước khi xóa cả hai, rồi
+chờ WAL lưu xong. Dừng cụm nguồn, khôi phục vào thư mục mới, kiểm tra hai hàng sau promote.
+Đo khoảng cách từ mốc đã chọn tới lúc xóa và thời gian từ kiểm tra backup tới đọc lại.
+Không kết nối DB của Compose.
+"""),
+    cell("code", """
+from pitr_drill import drill
+
+drill()
+"""),
 ]
 
 if __name__ == "__main__":

@@ -179,6 +179,7 @@ GATEWAY_PORT=127.0.0.1:18082 docker compose -p a up --build --wait --scale app=3
 ```
 
 Với ít nhất hai replica, xem [cách cập nhật từng app](docs/adr/002-graceful-shutdown-rolling-update.md).
+Để bật lưu WAL và kiểm tra khôi phục PostgreSQL, xem [hướng dẫn PITR](docs/adr/018-backup-replica-sharding-db.md).
 
 ### Thử API ở môi trường dev
 

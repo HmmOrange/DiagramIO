@@ -1,0 +1,39 @@
+# ADR-018. Explicit opt-in, one archive per PostgreSQL cluster.
+services:
+  backup-init:
+    image: postgres:15-alpine@sha256:d8b7ec839863b06e7767043b78fe457abac4a467d515669f33db72fa6a232f0d
+    network_mode: none
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - backups:/backup
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        mkdir -p /backup/wal /backup/base
+        chown postgres:postgres /backup/wal /backup/base
+        chmod 700 /backup/wal /backup/base
+
+  postgres:
+    depends_on:
+      backup-init:
+        condition: service_completed_successfully
+    volumes:
+      - backups:/backup
+      - ./deploy/backup:/opt/backup:ro
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=60s
+      - -c
+      - 'archive_command=sh /opt/backup/archive.sh "%p" "/backup/wal/%f"'
+
+volumes:
+  backups:
+    external: true
+    name: ${COMPOSE_PROJECT_NAME}_backups
