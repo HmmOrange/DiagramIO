@@ -1,6 +1,6 @@
 # ADR-013: CORS allowlist
 
-- **Trạng thái:** Proposed
+- **Trạng thái:** Accepted
 - **Người phụ trách:** A
 - **Mục PLAN:** 13 (tầng 1, P1)
 - **Phụ thuộc:** ADR-017
@@ -65,5 +65,11 @@ Ngày 13/12/2026, JDK 21, Spring Boot 3.4.5 trên Windows: `CorsConfigTest` 7/7,
 `HealthControllerTest` 6/6, `ArchitectureTest` 4/4. Toàn bộ `./mvnw test`: 297 test, 0 lỗi
 ngoài 12 lớp E2E không chạy được vì máy đo không có Docker (gồm `CorsE2eTest`).
 
-TODO: chạy `CorsE2eTest` trên CI và kịch bản preflight trong `notebooks/diagramio-deploy.ipynb`
-(qua gateway), rồi chuyển trạng thái sang Accepted.
+[CI sau PR #5](https://github.com/HmmOrange/DiagramIO/actions/runs/49135166379) đạt 7/7
+`CorsE2eTest`, 7/7 `CorsConfigTest`, 3/3 `DevCorsConfigTest` và Playwright với Compose.
+
+Ngày 14/12/2026, [phép đo](../../notebooks/tools/deploy_checks.py) của notebook qua
+Nginx 1.30.9 và JAR dev trên loopback đạt 6/6 trường hợp. Hai preflight không có token
+từ `http://127.0.0.1:4173` trả 200, đúng origin, method và header, không cho credentials.
+Origin lạ, header lạ và TRACE đều trả 403, không trả `Access-Control-Allow-Origin`.
+GET cùng origin trả 200. File Compose A đặt riêng origin thử nghiệm, prod giữ danh sách rỗng.
