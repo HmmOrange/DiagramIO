@@ -62,15 +62,17 @@ class ReadModelFlagsIntegrationTest {
     void seed() {
         diagramsOn = new DiagramRepositoryAdapter(diagramJpa, mapper, ReadModelProperties.allOn());
         diagramsOff = new DiagramRepositoryAdapter(diagramJpa, mapper, ReadModelProperties.allOff());
-        versionsOn = new DiagramVersionRepositoryAdapter(versionJpa, entityManager, ReadModelProperties.allOn());
-        versionsOff = new DiagramVersionRepositoryAdapter(versionJpa, entityManager, ReadModelProperties.allOff());
+        versionsOn = new DiagramVersionRepositoryAdapter(versionJpa, entityManager, ReadModelProperties.allOn(),
+                new DataFeatureProperties(false));
+        versionsOff = new DiagramVersionRepositoryAdapter(versionJpa, entityManager, ReadModelProperties.allOff(),
+                new DataFeatureProperties(false));
 
         Instant base = Instant.now().truncatedTo(ChronoUnit.MICROS);
         // Hai sơ đồ cùng updatedAt để kiểm thứ tự phá hòa bằng id giống nhau ở cả hai cách đọc
         for (int i = 0; i < 7; i++) {
             DiagramType type = i % 2 == 0 ? DiagramType.ERD : DiagramType.UML;
             String title = i % 3 == 0 ? "Shop " + i : "Blog " + i;
-            Diagram saved = diagramsOn.save(new Diagram(null, title, type, DATA, 1, i % 2 == 1, SEED_USER,
+            Diagram saved = diagramsOn.insert(new Diagram(UUID.randomUUID(), title, type, DATA, 1, i % 2 == 1, SEED_USER,
                     SEED_USER, base.minusSeconds(100), base.minusSeconds(i == 1 ? 2 : i)));
             if (i == 0) {
                 withHistory = saved;

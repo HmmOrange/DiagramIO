@@ -1,4 +1,6 @@
 spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 25s
   application:
     name: diagramio
   jpa:
@@ -14,6 +16,9 @@ logging:
     org.springframework.web: INFO
 
 server:
+  shutdown: graceful
+  compression:
+    enabled: false # ADR-009: chỉ Nginx nén những phản hồi đã chọn.
   tomcat:
     # Cho client gửi 3 MiB nhận đủ JSON 413 trước khi đóng kết nối. Đây là trần đọc bỏ sau khi từ chối.
     max-swallow-size: 4MB
@@ -103,4 +108,6 @@ app:
       access: true    # APP_FEATURES_READMODEL_ACCESS: kiểm quyền không đọc data
       list: true      # APP_FEATURES_READMODEL_LIST: danh sách sơ đồ không đọc data
       versions: true  # APP_FEATURES_READMODEL_VERSIONS: lịch sử phiên bản không đọc data
+    data:
+      snapshot-db-copy: true  # APP_FEATURES_DATA_SNAPSHOTDBCOPY: snapshot/restore chép JSONB trong DB
 

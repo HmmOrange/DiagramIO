@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -43,7 +44,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({DiagramRepositoryAdapter.class, DiagramMapper.class, DiagramVersionRepositoryAdapter.class,
         DiagramShareRepositoryAdapter.class, DiagramShareMapper.class})
-@EnableConfigurationProperties(ReadModelProperties.class)
+@EnableConfigurationProperties({ReadModelProperties.class, DataFeatureProperties.class})
 @Testcontainers(disabledWithoutDocker = true)
 class JpaRepositoriesIntegrationTest {
 
@@ -63,6 +64,9 @@ class JpaRepositoriesIntegrationTest {
 
     @Autowired
     private DiagramShareRepositoryAdapter shareRepository;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void savesAndReadsSnapshotsNewestFirst() {
@@ -132,6 +136,41 @@ class JpaRepositoriesIntegrationTest {
 
         assertThatThrownBy(() -> versionRepository.save(snapshot(diagram.getId(), 1)))
                 .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void idColumnsHaveNoDatabaseDefault() {
+        List<String> withDefault = jdbc.queryForList(
+                "SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' "
+                        + "AND column_name = 'id' AND column_default IS NOT NULL AND table_name <> 'flyway_schema_history'",
+                String.class);
+
+        assertThat(withDefault).isEmpty();
+    }
+
+    @Test
+    void insertKeepsApplicationGeneratedIdAndVersion() {
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+
+        Diagram inserted = diagramRepository.insert(
+                new Diagram(id, "App id", DiagramType.UML, DATA, 1, false, SEED_USER, SEED_USER, now, now));
+
+        assertThat(inserted.getId()).isEqualTo(id);
+        assertThat(inserted.getVersion()).isEqualTo(1);
+        assertThat(diagramRepository.findById(id)).get().extracting(Diagram::getTitle).isEqualTo("App id");
+    }
+
+    @Test
+    void insertWithExistingIdFailsAndKeepsStoredDiagram() {
+        Diagram existing = newDiagram();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+
+        assertThatThrownBy(() -> diagramRepository.insert(new Diagram(existing.getId(), "Duplicate",
+                DiagramType.UML, DATA, 1, false, SEED_USER, SEED_USER, now, now)))
+                .isInstanceOf(RuntimeException.class);
+        assertThat(diagramRepository.findById(existing.getId())).get()
+                .extracting(Diagram::getTitle).isEqualTo("Shop ERD");
     }
 
     @Test
@@ -285,8 +324,8 @@ class JpaRepositoriesIntegrationTest {
 
     private Diagram diagramAt(String title, DiagramType type, boolean isPublic, Instant updatedAt) {
         Instant created = updatedAt.minusSeconds(100);
-        return diagramRepository.save(
-                new Diagram(null, title, type, DATA, 1, isPublic, SEED_USER, SEED_USER, created, updatedAt));
+        return diagramRepository.insert(
+                new Diagram(UUID.randomUUID(), title, type, DATA, 1, isPublic, SEED_USER, SEED_USER, created, updatedAt));
     }
 
     private DiagramShare newShare(UUID diagramId) {
@@ -296,8 +335,8 @@ class JpaRepositoriesIntegrationTest {
 
     private Diagram newDiagram() {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        Diagram diagram = new Diagram(null, "Shop ERD", DiagramType.ERD, DATA, 1, false, SEED_USER, SEED_USER, now, now);
-        return diagramRepository.save(diagram);
+        Diagram diagram = new Diagram(UUID.randomUUID(), "Shop ERD", DiagramType.ERD, DATA, 1, false, SEED_USER, SEED_USER, now, now);
+        return diagramRepository.insert(diagram);
     }
 
     private DiagramVersion snapshot(UUID diagramId, int number) {

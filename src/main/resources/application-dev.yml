@@ -1,7 +1,8 @@
 app:
   cors:
-    # ADR-013: Vite đã proxy /api nên thường cùng origin; dòng này cho phép chạy frontend không qua proxy.
-    allowed-origins: http://localhost:5173,http://127.0.0.1:5173
+    # ADR-013: proxy rút gọn của Vite bật changeOrigin, nên app nhận Host của backend nhưng Origin của Vite.
+    # 5173 là `npm run dev`, 4173 là Playwright (web/playwright.config.ts).
+    allowed-origins: http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173
 
 spring:
   config:

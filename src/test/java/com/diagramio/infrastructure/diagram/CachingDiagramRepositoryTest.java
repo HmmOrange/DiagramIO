@@ -314,7 +314,7 @@ class CachingDiagramRepositoryTest {
     @Test
     void unauthorizedUpdateDoesNotLoadDataOrPolluteCache() {
         Diagram stored = db.insert(diagram(2, false, DATA_V2));
-        DiagramService service = new DiagramService(repository);
+        DiagramService service = new DiagramService(repository, UUID::randomUUID);
 
         assertThatThrownBy(() -> service.updateDiagram(stored.getId(), "Hacked", DiagramType.ERD, DATA_V1, null,
                 Caller.user(UUID.randomUUID()), 2))
@@ -381,8 +381,11 @@ class CachingDiagramRepositoryTest {
         final AtomicInteger accessReads = new AtomicInteger();
         volatile Runnable beforeFullRead;
 
-        Diagram insert(Diagram diagram) {
-            diagram.setId(UUID.randomUUID());
+        @Override
+        public Diagram insert(Diagram diagram) {
+            if (diagram.getId() == null) {
+                diagram.setId(UUID.randomUUID());
+            }
             rows.put(diagram.getId(), copy(diagram));
             return diagram;
         }

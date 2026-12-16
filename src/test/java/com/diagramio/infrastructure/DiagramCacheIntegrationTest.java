@@ -92,7 +92,7 @@ class DiagramCacheIntegrationTest {
     void secondInstance() {
         store2 = new RedisDiagramCacheStore(redisUrl(), Duration.ofMillis(500), Duration.ofMinutes(10));
         replica2 = new CachingDiagramRepository(adapter, store2);
-        service2 = new DiagramService(replica2);
+        service2 = new DiagramService(replica2, UUID::randomUUID);
     }
 
     @AfterEach
@@ -198,7 +198,7 @@ class DiagramCacheIntegrationTest {
     @Test
     void restoreThroughACachedInstanceWorks() {
         DiagramVersionService versions2 = new DiagramVersionService(replica2, versionRepository, transactionRunner,
-                Clock.systemUTC());
+                Clock.systemUTC(), UUID::randomUUID);
         Diagram created = create(false);
         DiagramVersion snapshotA = versions2.createVersion(created.getId(), "A", null, OWNER);
         service2.updateDiagram(created.getId(), created.getTitle(), DiagramType.ERD, DATA_B, null, OWNER,
@@ -216,7 +216,7 @@ class DiagramCacheIntegrationTest {
         RedisDiagramCacheStore dead = new RedisDiagramCacheStore("redis://127.0.0.1:1", Duration.ofMillis(200),
                 Duration.ofMinutes(10));
         try {
-            DiagramService service3 = new DiagramService(new CachingDiagramRepository(adapter, dead));
+            DiagramService service3 = new DiagramService(new CachingDiagramRepository(adapter, dead), UUID::randomUUID);
             Diagram created = create(false);
 
             assertThat(service3.getDiagramById(created.getId(), OWNER).getData()).isEqualTo(DATA_A);

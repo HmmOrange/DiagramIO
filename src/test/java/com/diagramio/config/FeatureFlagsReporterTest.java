@@ -85,9 +85,10 @@ class FeatureFlagsReporterTest {
                 .web(WebApplicationType.NONE)
                 .bannerMode(Banner.Mode.OFF)
                 .run("--app.features.etag.enabled=true", "--spring.main.log-startup-info=false")) {
-            // Cờ đặt qua tham số, cộng các cờ cache (ADR-006) và readmodel (ADR-026) mà application.yml khai báo sẵn
+            // Cờ đặt qua tham số, cộng các cờ mà application.yml khai báo sẵn (ADR-006, ADR-026, ADR-005)
             assertThat(output).contains("Feature flags (app.features): {\"cache.expireafteraccess\":\"10m\","
                     + "\"cache.maxsize\":\"64MB\",\"cache.mode\":\"off\",\"cache.ttl\":\"1h\","
+                    + "\"data.snapshot-db-copy\":\"true\","
                     + "\"etag.enabled\":\"true\","
                     + "\"readmodel.access\":\"true\",\"readmodel.list\":\"true\",\"readmodel.versions\":\"true\"}");
         }

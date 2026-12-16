@@ -1,5 +1,6 @@
 package com.diagramio.domain.diagram;
 
+import com.diagramio.domain.IdGenerator;
 import com.diagramio.domain.PageResult;
 import com.diagramio.domain.access.Caller;
 import com.diagramio.domain.access.DiagramAccess;
@@ -16,9 +17,11 @@ public class DiagramService {
 
     private final DiagramRepository repository;
     private final DiagramAccess access;
+    private final IdGenerator ids;
 
-    public DiagramService(DiagramRepository repository) {
+    public DiagramService(DiagramRepository repository, IdGenerator ids) {
         this.repository = repository;
+        this.ids = ids;
         this.access = new DiagramAccess(repository);
     }
 
@@ -32,11 +35,12 @@ public class DiagramService {
         }
 
         Instant now = Instant.now();
+        diagram.setId(ids.next());
         diagram.setVersion(1);
         diagram.setPublic(false);
         diagram.setCreatedAt(now);
         diagram.setUpdatedAt(now);
-        return repository.save(diagram);
+        return repository.insert(diagram);
     }
 
     /**

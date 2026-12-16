@@ -1,11 +1,13 @@
 package com.diagramio.domain.version;
 
+import com.diagramio.domain.IdGenerator;
 import com.diagramio.domain.TransactionRunner;
 import com.diagramio.domain.access.Caller;
 import com.diagramio.domain.access.DiagramAccess;
 import com.diagramio.domain.access.Permission;
 import com.diagramio.domain.diagram.Diagram;
 import com.diagramio.domain.diagram.DiagramRepository;
+import com.diagramio.domain.exception.DiagramNotFoundException;
 import com.diagramio.domain.exception.InvalidInputException;
 import com.diagramio.domain.exception.NotFoundException;
 import com.diagramio.domain.exception.OptimisticLockConflictException;
@@ -29,16 +31,19 @@ public class DiagramVersionService {
     private final DiagramVersionRepository versionRepository;
     private final TransactionRunner transactionRunner;
     private final Clock clock;
+    private final IdGenerator ids;
 
     public DiagramVersionService(DiagramRepository diagramRepository,
                                  DiagramVersionRepository versionRepository,
                                  TransactionRunner transactionRunner,
-                                 Clock clock) {
+                                 Clock clock,
+                                 IdGenerator ids) {
         this.diagramRepository = diagramRepository;
         this.access = new DiagramAccess(diagramRepository);
         this.versionRepository = versionRepository;
         this.transactionRunner = transactionRunner;
         this.clock = clock;
+        this.ids = ids;
     }
 
     /** Một trang lịch sử, mới nhất trước, không kèm data. Kiểm tra quyền trước rồi mới kiểm tra page/size. */
@@ -65,39 +70,48 @@ public class DiagramVersionService {
         if (note != null && note.length() > MAX_NOTE_LENGTH) {
             throw new InvalidInputException("note must not exceed " + MAX_NOTE_LENGTH + " characters");
         }
+        // Kiểm quyền rẻ trước khi mở transaction: người không có quyền không chiếm connection hay khóa dòng
+        access.requireAccess(diagramId, caller, Permission.EDIT);
         return transactionRunner.inTransaction(() -> {
-            versionRepository.lockDiagram(diagramId);
-            Diagram diagram = access.require(diagramId, caller, Permission.EDIT);
-            if (expectedVersion != null && !expectedVersion.equals(diagram.getVersion())) {
-                throw new OptimisticLockConflictException(diagramId, expectedVersion, diagram.getVersion());
+            int currentVersion = versionRepository.lockDiagram(diagramId);
+            // Kiểm lại sau khi khóa: trong lúc chờ khóa, link có thể vừa bị thu hồi hoặc hạ quyền
+            access.requireAccess(diagramId, caller, Permission.EDIT);
+            if (expectedVersion != null && !expectedVersion.equals(currentVersion)) {
+                throw new OptimisticLockConflictException(diagramId, expectedVersion, currentVersion);
             }
-            return snapshot(diagram, note, caller);
+            DiagramVersionSummary created = versionRepository.snapshotCurrent(ids.next(), diagramId, note, caller.userId(),
+                    Instant.now(clock));
+            return findVersion(diagramId, created.id());
         });
     }
 
     /**
-     * Sao lưu trạng thái hiện tại thành một snapshot, rồi chép dữ liệu của phiên bản được chọn
-     * vào sơ đồ. Cả hai bước nằm trong cùng một transaction. Version của sơ đồ được tầng
-     * persistence (@Version) kiểm tra và tăng lên 1, giống luồng cập nhật sơ đồ.
+     * Sao lưu trạng thái hiện tại thành một snapshot, rồi chép dữ liệu của phiên bản được chọn vào sơ đồ. Cả hai bước nằm trong cùng một transaction và giữ khóa dòng sơ đồ.
+     * Dữ liệu sơ đồ không đi qua service: repository chép trực tiếp (xem ADR-005), version của sơ đồ tăng 1.
      */
     public RestoreResult restore(UUID diagramId, UUID versionId, Caller caller) {
+        // Kiểm quyền rẻ trước khi mở transaction, rồi kiểm lại sau khi khóa (quyền có thể đổi trong lúc chờ)
+        access.requireAccess(diagramId, caller, Permission.EDIT);
         return transactionRunner.inTransaction(() -> {
             versionRepository.lockDiagram(diagramId);
-            Diagram diagram = access.require(diagramId, caller, Permission.EDIT);
-            DiagramVersion target = findVersion(diagramId, versionId);
+            access.requireAccess(diagramId, caller, Permission.EDIT);
+            DiagramVersionSummary target = versionRepository.findSummary(versionId, diagramId)
+                    .orElseThrow(() -> new NotFoundException("Version not found: " + versionId));
 
-            DiagramVersion backup = snapshot(diagram,
-                    "Auto backup before restoring version " + target.versionNumber(), caller);
+            DiagramVersionSummary backup = versionRepository.snapshotCurrent(ids.next(), diagramId,
+                    "Auto backup before restoring version " + target.versionNumber(),
+                    caller.userId(), Instant.now(clock));
 
-            diagram.replaceContent(target.data(), caller.userId(), Instant.now(clock));
-            Diagram restored = diagramRepository.save(diagram);
+            versionRepository.copySnapshotIntoDiagram(diagramId, versionId, caller.userId(), Instant.now(clock));
+            Diagram restored = diagramRepository.findById(diagramId)
+                    .orElseThrow(() -> new DiagramNotFoundException("Diagram not found: " + diagramId));
             return new RestoreResult(restored, backup);
         });
     }
 
     private DiagramVersion snapshot(Diagram diagram, String note, Caller caller) {
         int nextNumber = versionRepository.maxVersionNumber(diagram.getId()) + 1;
-        DiagramVersion version = new DiagramVersion(UUID.randomUUID(), diagram.getId(), nextNumber,
+        DiagramVersion version = new DiagramVersion(ids.next(), diagram.getId(), nextNumber,
                 diagram.getData(), note, caller.userId(), Instant.now(clock));
         return versionRepository.save(version);
     }

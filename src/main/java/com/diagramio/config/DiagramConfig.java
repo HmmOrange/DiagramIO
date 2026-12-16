@@ -1,5 +1,6 @@
 package com.diagramio.config;
 
+import com.diagramio.domain.IdGenerator;
 import com.diagramio.domain.diagram.DiagramRepository;
 import com.diagramio.domain.diagram.DiagramService;
 import com.diagramio.infrastructure.ReadModelProperties;
@@ -12,7 +13,7 @@ import org.springframework.context.annotation.Configuration;
 public class DiagramConfig {
 
     @Bean
-    public DiagramService diagramService(DiagramRepository diagramRepository) {
-        return new DiagramService(diagramRepository);
+    public DiagramService diagramService(DiagramRepository diagramRepository, IdGenerator ids) {
+        return new DiagramService(diagramRepository, ids);
     }
 }

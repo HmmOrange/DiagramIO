@@ -31,6 +31,13 @@ public class DiagramRepositoryAdapter implements DiagramRepository {
         this.readModel = Objects.requireNonNull(readModel, "readModel");
     }
 
+    @Override
+    public Diagram insert(Diagram diagram) {
+        DiagramEntity entity = mapper.toEntity(diagram);
+        entity.markNew();
+        return mapper.toDomain(repository.saveAndFlush(entity));
+    }
+
     /**
      * Ghi ngay (saveAndFlush) để @Version kiểm tra và tăng version trong cùng lời gọi:
      * nếu người khác vừa ghi trước thì trả về 409 thay vì lỗi lúc commit.

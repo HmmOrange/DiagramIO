@@ -1,5 +1,6 @@
 package com.diagramio.config;
 
+import com.diagramio.domain.IdGenerator;
 import com.diagramio.domain.TransactionRunner;
 import com.diagramio.domain.auth.AuthService;
 import com.diagramio.domain.auth.PasswordHasher;
@@ -47,9 +48,10 @@ public class AuthConfig {
                                    TokenIssuer tokenIssuer,
                                    TransactionRunner transactionRunner,
                                    JwtProperties jwtProperties,
-                                   Clock clock) {
+                                   Clock clock,
+                                   IdGenerator ids) {
         return new AuthService(userRepository, refreshTokenRepository, passwordHasher, tokenIssuer,
-                transactionRunner, Duration.ofDays(jwtProperties.refreshTokenDays()), clock);
+                transactionRunner, Duration.ofDays(jwtProperties.refreshTokenDays()), clock, ids);
     }
 
     @Bean

@@ -109,6 +109,12 @@ public class CachingDiagramRepository implements DiagramRepository {
         }
     }
 
+    /** Sơ đồ mới chưa có trong cache; lần đọc đầu sẽ nạp. */
+    @Override
+    public Diagram insert(Diagram diagram) {
+        return delegate.insert(diagram);
+    }
+
     @Override
     public Diagram save(Diagram diagram) {
         UUID id = diagram.getId();

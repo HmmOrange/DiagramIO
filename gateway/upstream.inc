@@ -1,0 +1,1 @@
+server app:8080 resolve max_fails=1 fail_timeout=5s;

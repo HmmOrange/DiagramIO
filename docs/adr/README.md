@@ -37,19 +37,19 @@ Người phụ trách theo [PLAN.md](../../claude/PLAN.md): A là triển khai v
 
 | ADR | Tiêu đề | Trạng thái | Người phụ trách | Ưu tiên |
 |---|---|---|---|---|
-| [001](001-nginx-nhieu-instance.md) | Nginx gateway trước nhiều instance app | Proposed | A | P1 |
-| [002](002-graceful-shutdown-rolling-update.md) | Graceful shutdown và rolling update | Proposed | A | P1 |
+| [001](001-nginx-nhieu-instance.md) | Nginx gateway trước nhiều instance app | Accepted | A | P1 |
+| [002](002-graceful-shutdown-rolling-update.md) | Graceful shutdown và rolling update | Accepted | A | P1 |
 | [003](003-index-database.md) | Rà soát và bổ sung index | Proposed | B | P1 |
 | [004](004-keyset-cursor-pagination.md) | Keyset cursor pagination cho danh sách sơ đồ | Proposed | B | P2 |
 | [005](005-snapshot-restore-chep-jsonb-trong-db.md) | Snapshot và restore chép JSONB ngay trong DB | Proposed | B | P2 |
 | [006](006-cache-so-do.md) | Cache sơ đồ (Caffeine, Redis) | Proposed | C | P2 |
 | [007](007-cache-token-chia-se.md) | Cache token chia sẻ và thu hồi ngay | Proposed | C | P3 |
 | [008](008-etag-304.md) | ETag và 304 cho đọc sơ đồ | Proposed | C | P2 |
-| [009](009-gzip.md) | Gzip phản hồi | Proposed | A | P2 |
+| [009](009-gzip.md) | Gzip phản hồi | Accepted | A | P2 |
 | [010](010-refresh-token-family.md) | Refresh token family và phát hiện dùng lại | Proposed | C | P1 |
 | [011](011-gioi-han-body-413.md) | Trả 413 trước khi parse body | Accepted | A | P0 |
 | [012](012-file-deploy-va-secret.md) | File deploy và quản lý secret | Accepted | A | P0 |
-| [013](013-cors-allowlist.md) | CORS allowlist | Proposed | A | P1 |
+| [013](013-cors-allowlist.md) | CORS allowlist | Accepted | A | P1 |
 | [014](014-restore-an-toan.md) | Snapshot để restore an toàn | Proposed | B | P2 |
 | [015](015-actuator-prometheus.md) | Actuator và Prometheus | Proposed | C | P0 |
 | [016](016-feature-flag-ablation.md) | Quy ước cờ `app.features.*` để đo ablation trên cùng một bản build | Accepted | C | P1 |
@@ -68,6 +68,7 @@ Người phụ trách theo [PLAN.md](../../claude/PLAN.md): A là triển khai v
 | [024](024-rate-limit-auth-va-bulkhead-bcrypt.md) | Rate limit `/auth/*` trong bộ nhớ và bulkhead cho BCrypt | Accepted | C | Sai khi nhiều instance, xem ADR-001 |
 | [025](025-mo-hinh-doc-nhe.md) | Mô hình đọc nhẹ cho danh sách và kiểm quyền, không đọc `data` | Accepted | B | |
 | [026](026-co-cho-toi-uu-da-co.md) | Cờ ablation cho các mô hình đọc nhẹ đã có, mặc định bật | Proposed | C | Bổ sung ADR-016; chờ integration test trên CI |
+| [027](027-uuidv7-sinh-o-ung-dung.md) | Id UUIDv7 do ứng dụng sinh | Accepted | Cả nhóm | Thêm `DiagramRepository.insert()`, V6 bỏ default DB |
 
 ### Quyết định phải chốt trước khi làm
 

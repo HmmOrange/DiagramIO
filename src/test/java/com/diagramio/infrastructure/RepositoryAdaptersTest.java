@@ -131,7 +131,7 @@ class RepositoryAdaptersTest {
         when(passwordHasher.matches("password", user.passwordHash())).thenReturn(true);
         RefreshTokenRepository repository = mock(RefreshTokenRepository.class, delegatesTo(refreshTokens));
         AuthService auth = new AuthService(users, repository, passwordHasher, ignored -> "access-token",
-                transactions, Duration.ofDays(7), Clock.systemUTC());
+                transactions, Duration.ofDays(7), Clock.systemUTC(), UUID::randomUUID);
         String originalToken = auth.login(user.email(), "password").refreshToken();
         IllegalStateException saveFailure = new IllegalStateException("Replacement token could not be saved");
         doThrow(saveFailure).doAnswer(invocation -> refreshTokens.save(invocation.getArgument(0)))
