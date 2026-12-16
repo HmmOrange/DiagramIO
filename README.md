@@ -1,302 +1,86 @@
-# DiagramIO
+# DiagramIO - Hệ thống vẽ sơ đồ UML và ERD trực tuyến
 
-DiagramIO là backend REST API (JSON) cho một web vẽ sơ đồ UML và ERD trực tuyến: quản lý tài khoản, lưu trữ sơ đồ, lịch sử phiên bản và chia sẻ sơ đồ qua link. Đây là bài tập lớn môn Kiến trúc phần mềm, pha 1. Bản này là baseline, ưu tiên chạy đúng và đơn giản; hiệu năng được đo trên Kaggle CPU để làm mốc so sánh cho pha 2.
+Môn Kiến trúc phần mềm - INT3105
 
-| Thành viên | Phụ trách |
-|---|---|
-| Hoàng Gia Bảo | Quản lý sơ đồ |
-| Phạm Minh | Khung dự án, xác thực người dùng
-| Chí Long | Lịch sử phiên bản |
-| Hưng Hoàng | Chia sẻ và phân quyền |
+- Nguyễn Chí Công - 23021481
+- Lê Anh Duy - 23021501
+- Đỗ Thành Đạt - 23021517
 
-## 1. Bài toán và phạm vi
+Ứng dụng vẽ và lưu trữ sơ đồ UML, ERD: quản lý sơ đồ, lưu và khôi phục phiên bản, chia sẻ qua link với quyền xem hoặc sửa.
 
-Sinh viên công nghệ thường xuyên vẽ sơ đồ UML và ERD khi làm đồ án. Mỗi bản vẽ có cấu trúc riêng, cần lưu lại lịch sử chỉnh sửa và chia sẻ cho người khác xem hoặc cùng sửa. Hệ thống có hai loại người dùng:
+> Repo này phát triển tiếp Phase 2, dựa trên Phase 1 từ [Phamminh161005/DiagramIO](https://github.com/Phamminh161005/DiagramIO).
 
-- **Khách (chưa đăng nhập):** xem sơ đồ công khai; xem hoặc sửa sơ đồ qua link chia sẻ, tùy quyền của link.
-- **Người dùng đã đăng nhập:** tạo, sửa, xóa sơ đồ của mình; lưu và khôi phục phiên bản; tạo và quản lý link chia sẻ.
+---
 
-Bốn đối tượng chính là User (tài khoản), Diagram (tên, loại UML/ERD, dữ liệu JSON gồm `nodes` và `edges`, trạng thái công khai, chủ sở hữu, `version`), Diagram Version (bản chụp cố định của dữ liệu sơ đồ kèm ghi chú) và Diagram Share (link chia sẻ bằng token với quyền `view` hoặc `edit`).
+## 1. Bài toán và nghiệp vụ
 
-Pha 1 làm: đăng ký, đăng nhập bằng JWT; quản lý sơ đồ; lịch sử phiên bản và khôi phục; chia sẻ công khai và qua link; chống ghi đè bằng optimistic locking; tài liệu OpenAPI; đóng gói Docker.
+Sinh viên công nghệ thường xuyên vẽ sơ đồ UML và ERD khi làm đồ án, cần lưu lại lịch sử chỉnh sửa và chia sẻ cho người khác xem hoặc cùng sửa. Hệ thống có ba nhóm người dùng:
 
-Pha 1 không làm: giao diện frontend và canvas; cộng tác thời gian thực (WebSocket, CRDT); đăng nhập qua bên thứ ba; khôi phục mật khẩu qua email; xuất file PNG/SVG/PDF; mẫu sơ đồ.
+- **Khách (chưa đăng nhập):** xem sơ đồ công khai; đăng ký tài khoản.
+- **Người có link chia sẻ:** không cần tài khoản. Link `view` cho xem sơ đồ và lịch sử phiên bản; link `edit` cho sửa thêm sơ đồ, lưu và khôi phục phiên bản.
+- **Người dùng đã đăng nhập:** tạo, sửa, xóa sơ đồ của mình; quản lý phiên bản, link chia sẻ và trạng thái công khai.
 
-## 2. Công nghệ
+## 2. Các vấn đề và cải tiến ở Phase 2
 
-| Thành phần | Lựa chọn |
-|---|---|
-| Ngôn ngữ, framework | Java 21, Spring Boot 3.4.5 (Web MVC, Validation, Security) |
-| CSDL | PostgreSQL 15, Spring Data JPA, Flyway quản lý schema |
-| Xác thực | JWT (jjwt), BCrypt, refresh token lưu dạng SHA-256 |
-| Tài liệu API | springdoc-openapi (Swagger UI) |
-| Đóng gói | Docker, Docker Compose |
-| Kiểm thử | JUnit 5 (Jupiter), Mockito, MockMvc, Testcontainers, ArchUnit |
 
-## 3. Kiến trúc
+| Vấn đề ở Phase 1                                                                                               | Cải tiến ở Phase 2                                                                                                                                                                                                  |
+|----------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Chỉ triển khai được một instance backend duy nhất                                                              | Triển khai Horizontal Scaling với Nginx đóng vai trò Reverse Proxy & Load Balancer để điều phối tải giữa nhiều instance ứng dụng                                                                                    |
+| Phải tạm dừng toàn bộ hệ thống mỗi khi cập nhật phiên bản                                                      | Thực hiện Zero-Downtime Deployment thông qua cơ chế Rolling Update, kết hợp kỹ thuật Graceful Shutdown để hoàn tất trọn vẹn các request đang xử lý                                                                  |
+| Các truy vấn lấy danh sách và kiểm tra quyền phải tải toàn bộ dữ liệu trong khi nhiều data không dùng tới      | Tối ưu hóa truy xuất dữ liệu bằng kỹ thuật Query Projection, bổ sung Composite Index đồng thời Pagination cho lịch sử phiên bản                                                                                     |
+| Thao tác lưu và khôi phục phiên bản phải luân chuyển dữ liệu qua tầng ứng dụng trong thời gian giữ khóa (lock) | Tận dụng cơ chế In-Database Zero-Copy bằng cách sao chép trực tiếp dữ liệu JSONB ngay trong PostgreSQL, loại bỏ chi phí tuần tự hóa và luân chuyển dữ liệu qua tầng ứng dụng trong lúc giữ khóa                     |
+| Mỗi lượt xem sơ đồ đều truy xuất toàn bộ nội dung trực tiếp từ cơ sở dữ liệu                                   | Tích hợp mẫu thiết kế Cache-Aside với kiến trúc bộ nhớ đệm đa tầng linh hoạt (Caffeine ở tầng ứng dụng, Redis ở tầng phân tán)                                                                                      |
+| Các response chứa dữ liệu sơ đồ dung lượng lớn chưa được nén                                                   | Áp dụng kỹ thuật Payload Compression thông qua thuật toán Gzip ngay tại tầng Gateway cho các API trả về nội dung sơ đồ dung lượng lớn                                                                               |
+| Hai request gửi đồng thời có thể sử dụng chung một refresh token                                               | Đảm bảo tính toàn vẹn giao dịch theo cơ chế Optimistic Concurrency Control                                                                                                                                          |
+| Lượng lớn request đăng nhập đồng thời gây cạn kiệt tài nguyên CPU do chi phí băm mật khẩu                      | Thiết lập hàng rào phòng thủ nhiều lớp (Defense-in-Depth) với cơ chế giới hạn lưu lượng (Rate Limiting) từ Nginx đến ứng dụng, kết hợp mẫu thiết kế Bulkhead nhằm cô lập và giới hạn số tác vụ băm BCrypt đồng thời |
+| Các request có kích thước body vượt ngưỡng vẫn đọc và phân tích JSON                                           | Áp dụng nguyên lý Fail-Fast ở cả biên mạng (Nginx) và tầng ứng dụng để kiểm tra kích thước payload, từ chối sớm                                                                                                     |
+| Có mật khẩu mặc định và tài khoản mẫu, database mở cổng ra ngoài                                               | Bắt buộc khai báo secret, khóa tài khoản mẫu, tách quyền database, đóng cổng database ở production                                                                                                                  |
+| Chưa thiết lập chính sách CORS cho các ứng dụng frontend chạy khác origin                                      | Siết chặt kiểm soát truy cập chéo nguồn theo chiến lược Strict Allowlist cho chính sách CORS, chỉ cấp phép kết nối từ các tên miền frontend được định danh                                                          |
+| Hệ thống chỉ có endpoint /health, thiếu cơ chế giám sát và thu thập chỉ số hiệu năng                           | Xây dựng kiến trúc quan sát hệ thống (Observability) với Spring Boot Actuator và Prometheus, tách biệt luồng thu thập chỉ số hiệu năng trên một cổng quản trị độc lập                                               |
+| Khó cô lập và đo lường riêng lẻ tác động của từng kỹ thuật tối ưu                                              | Sử dụng mẫu thiết kế Feature Toggle cho phép bật/tắt độc lập từng cơ chế tối ưu                                                                                                                                     |
+| Các quyết định thiết kế kiến trúc chưa được lưu trữ và hệ thống hóa                                            | Chuẩn hóa quy trình quản trị kiến trúc Architecture Decision Records (ADR) lưu trữ trực tiếp trong kho mã nguồn, kết hợp kiểm tra cấu trúc tự động trên pipeline CI                                                 |
+| Chưa có phương án khôi phục cơ sở dữ liệu về một thời điểm cụ thể trong quá khứ                                | Hoàn thiện phương án khôi phục theo mốc thời gian (Point-in-Time Recovery - PITR) dựa trên cơ chế lưu trữ liên tục nhật ký giao dịch (WAL Archiving) kèm kịch bản phục hồi sẵn sàng kích hoạt                       |
 
-Ứng dụng chia thành ba tầng. Phụ thuộc chỉ đi theo một chiều: tầng API và tầng truy cập dữ liệu đều phụ thuộc vào tầng nghiệp vụ, còn tầng nghiệp vụ không phụ thuộc vào ai.
+---
 
-| Tầng | Package | Vai trò | Được dùng |
-|---|---|---|---|
-| API | `api` | Controller, DTO, kiểm tra đầu vào, `GlobalExceptionHandler` đổi ngoại lệ nghiệp vụ thành mã HTTP | Spring Web |
-| Nghiệp vụ | `domain` | Model, service, interface repository, ngoại lệ nghiệp vụ, luật phân quyền | Chỉ Java thuần |
-| Truy cập dữ liệu | `infrastructure` | Entity JPA, Spring Data repository, adapter cài đặt interface của domain, BCrypt, JWT, filter xác thực | Spring Data JPA, Spring Security |
-| Lắp ghép | `config` | Tạo service của domain bằng `@Bean`, cấu hình bảo mật và OpenAPI | Spring |
+## 3. Công nghệ và yêu cầu kỹ thuật
 
-Tầng nghiệp vụ không import Spring, JPA hay Servlet (không có `@Service`, `@Entity`, `@Transactional`). Quy tắc này được `ArchitectureTest` (ArchUnit) kiểm tra mỗi lần chạy test.
+- **Backend:** Java 21, Spring Boot 3.4.5 (Web MVC, Validation, Security), Spring Data JPA, Flyway, JWT (jjwt), BCrypt, Bucket4j.
+- **Frontend:** React 19, TypeScript, React Router 7, React Flow, Vite 7.
+- **Database:** PostgreSQL 15.
+- **Cache:** Caffeine, Redis 7.4.
+- **Đóng gói và vận hành:** Docker, Docker Compose, Nginx, Prometheus, GitHub Actions.
+- **Kiểm thử:** JUnit 5, Mockito, MockMvc, Testcontainers, ArchUnit, Vitest, Playwright.
 
-Trong mỗi tầng, code được chia theo tính năng:
+---
 
-```
-src/main/java/com/diagramio/
-├── api/             auth, user, diagram, version, share (mỗi phần có controller và dto/), dto/ dùng chung
-├── domain/          auth, user, diagram, version, share, access (Caller, ShareRole), exception
-├── infrastructure/  auth, user, diagram, version, share (entity, JpaRepository, RepositoryAdapter), security
-└── config/          AuthConfig, DiagramConfig, DiagramVersionConfig, ShareConfig, SecurityConfig, OpenApiConfig
-src/main/resources/db/migration/   V1–V5, gồm cả migration vô hiệu hóa tài khoản mẫu
-```
+## 4. Kiến trúc và tổ chức mã nguồn
 
-Một số điểm thiết kế chính:
+Hệ thống là **monolith** chia theo tính năng: một ứng dụng, một database, mọi phụ thuộc hướng vào tầng nghiệp vụ. 
 
-- Xác thực nằm trong hai filter thay vì lặp lại ở từng endpoint. Filter JWT đọc `Authorization: Bearer <token>`, filter thứ hai đọc `X-Share-Token` của link chia sẻ. Hai filter không tự chặn request; việc trả 401 do `SecurityConfig` quyết định.
-- Thông tin người gọi được gom vào `Caller` (người dùng đăng nhập và/hoặc link chia sẻ). Mọi luật quyền nằm trong `Caller` với bốn hàm `canView`, `canViewHistory`, `canEdit`, `canManage`, nên service không cần biết người gọi đến bằng cách nào. Controller không tự đọc thông tin xác thực mà nhận sẵn tham số `Caller` (khách nếu không đăng nhập, không có link) hoặc `@CurrentUser UUID` (endpoint cần tài khoản, thiếu thì 401).
-- Transaction được truyền vào domain qua interface `TransactionRunner`; tầng infrastructure cài đặt bằng `TransactionTemplate`. Nhờ vậy service vẫn là Java thuần mà vẫn bọc được nhiều bước trong một transaction (làm mới token, lưu và khôi phục phiên bản). Khi nào cần transaction được ghi thành quy tắc trong `AGENTS.md`.
-- Quyền trên sơ đồ được kiểm tra ở một chỗ: `DiagramAccess.require(id, caller, Permission)` trả 404, 401 hoặc 403 thống nhất cho mọi module.
-- Dữ liệu sơ đồ là kiểu `DiagramData` (kiểm tra cấu trúc và 2 MB khi tạo từ request), loại sơ đồ là enum `DiagramType`. `Diagram` tách metadata (`updateMetadata`) khỏi nội dung (`replaceContent`); mọi thay đổi nội dung, kể cả khôi phục phiên bản, đi qua `replaceContent`. Đây là chỗ nối cho pha 2 (sửa theo thao tác, sự kiện, cache).
-- Chống ghi đè khi nhiều người cùng sửa bằng optimistic locking (`@Version`). Lưu và khôi phục phiên bản khóa dòng sơ đồ (`SELECT ... FOR UPDATE`) để các yêu cầu đồng thời xếp hàng.
-- Schema CSDL do Flyway quản lý, Hibernate chỉ kiểm tra schema khớp với entity (`ddl-auto: validate`). CSDL gồm năm bảng: `users`, `refresh_tokens`, `diagrams`, `diagram_versions`, `diagram_shares`.
+![alt text](docs/image.png)
 
-## 4. Đặc tả API
-
-Mọi endpoint có tiền tố `/api/v1`. Đặc tả đầy đủ (request, response, mã lỗi) nằm trong [docs/openapi.yaml](docs/openapi.yaml); khi app đang chạy có thể xem và gọi thử trên Swagger UI tại `http://localhost:8080/swagger-ui.html`. Các luồng xử lý phức tạp được vẽ trong [docs/luong-nghiep-vu.md](docs/luong-nghiep-vu.md).
-
-| Nhóm | Method | Endpoint | Mô tả | Quyền |
-|---|---|---|---|---|
-| Xác thực | POST | `/auth/register` | Đăng ký tài khoản | Công khai |
-| | POST | `/auth/login` | Đăng nhập, nhận access token và refresh token | Công khai |
-| | POST | `/auth/refresh-token` | Đổi refresh token lấy cặp token mới | Công khai |
-| | POST | `/auth/logout` | Thu hồi refresh token | Đăng nhập |
-| | GET | `/users/me` | Thông tin cá nhân | Đăng nhập |
-| | PATCH | `/users/me/password` | Đổi mật khẩu, cần mật khẩu cũ | Đăng nhập |
-| Sơ đồ | GET | `/diagrams` | Sơ đồ của tôi: lọc theo loại, tìm theo tên, phân trang | Đăng nhập |
-| | POST | `/diagrams` | Tạo sơ đồ mới | Đăng nhập |
-| | GET | `/diagrams/public` | Danh sách sơ đồ công khai | Công khai |
-| | GET | `/diagrams/{id}` | Chi tiết sơ đồ kèm dữ liệu | Sơ đồ công khai, chủ, hoặc có link |
-| | PUT | `/diagrams/{id}` | Cập nhật sơ đồ, kèm `version` | Chủ hoặc link edit |
-| | DELETE | `/diagrams/{id}` | Xóa sơ đồ | Chủ |
-| Phiên bản | GET | `/diagrams/{id}/versions` | Danh sách phiên bản, mới nhất trước | Chủ hoặc có link |
-| | POST | `/diagrams/{id}/versions` | Lưu phiên bản mới kèm ghi chú | Chủ hoặc link edit |
-| | GET | `/diagrams/{id}/versions/{version_id}` | Chi tiết một phiên bản | Chủ hoặc có link |
-| | POST | `/diagrams/{id}/versions/{version_id}/restore` | Khôi phục về phiên bản đã chọn | Chủ hoặc link edit |
-| Chia sẻ | GET | `/diagrams/{id}/shares` | Danh sách link chia sẻ | Chủ |
-| | POST | `/diagrams/{id}/shares` | Tạo link quyền `view` hoặc `edit` | Chủ |
-| | PATCH | `/diagrams/{id}/shares/{share_id}` | Đổi quyền của link | Chủ |
-| | DELETE | `/diagrams/{id}/shares/{share_id}` | Thu hồi link | Chủ |
-| | GET | `/shares/{token}` | Mở link chia sẻ: trả sơ đồ và quyền | Công khai |
-| Hệ thống | GET | `/health` | Trạng thái dịch vụ và kết nối CSDL | Công khai |
-
-Có hai cách xác thực. Người dùng đăng nhập gửi `Authorization: Bearer <accessToken>`. Người cầm link chia sẻ gửi `X-Share-Token: <shareToken>` khi gọi các endpoint `/diagrams/{id}...`, không cần đăng nhập. Gửi cả hai thì được gộp quyền.
-
-Các quy tắc nghiệp vụ chính:
-
-- Mật khẩu băm bằng BCrypt. Access token có hạn 15 phút. Refresh token có hạn 7 ngày, chỉ dùng được một lần và DB chỉ lưu bản băm. Sai email hay sai mật khẩu đều trả cùng một thông báo.
-- Sơ đồ mới luôn ở chế độ riêng tư, dữ liệu khởi tạo là `{"nodes": [], "edges": []}`, loại chỉ nhận `UML` hoặc `ERD`.
-- Khi cập nhật, client gửi `version` đang thấy. Lệch với CSDL thì trả 409 và dữ liệu giữ nguyên; khớp thì `version` tăng thêm 1. Trường `data` phải là object có mảng `nodes` và `edges`, tối đa 2 MB. Chỉ chủ được đổi `isPublic`. Bỏ trường này hoặc gửi `null` thì giữ nguyên trạng thái công khai.
-- Phiên bản đã lưu không sửa được. Khi khôi phục, hệ thống tự lưu một phiên bản sao lưu trạng thái hiện tại rồi mới chép dữ liệu cũ vào, cả hai bước trong một transaction.
-- Chỉ chủ quản lý được link chia sẻ. Link `view` cho xem sơ đồ và lịch sử; link `edit` cho sửa thêm sơ đồ, lưu và khôi phục phiên bản. Link bị thu hồi thì mất hiệu lực ngay, mở lại nhận 404.
-
-Mọi lỗi trả cùng một khung JSON:
-
-```json
-{ "timestamp": "2026-10-28T07:30:00Z", "status": 409, "error": "Conflict",
-  "message": "Diagram version conflict: requested 1, current 2", "path": "/api/v1/diagrams/..." }
-```
-
-| Mã | Khi nào |
-|---|---|
-| 400 | Thiếu trường, sai định dạng, `title` dài hơn 255 ký tự, `data` sai cấu trúc hoặc quá 2 MB, `size` lớn hơn 100, mật khẩu cũ sai |
-| 401 | Chưa xác thực, token sai hoặc hết hạn, sai email hoặc mật khẩu; chỉ cầm `X-Share-Token` khi gọi endpoint cần tài khoản (`/users/me`, đăng xuất, sơ đồ của tôi, quản lý link); bị từ chối trên một sơ đồ khi không có tài khoản lẫn link của sơ đồ đó (ví dụ khách mở sơ đồ riêng tư) |
-| 403 | Đã biết người gọi (có tài khoản, hoặc có link của chính sơ đồ đó) nhưng không đủ quyền với sơ đồ |
-| 404 | Không tìm thấy sơ đồ, phiên bản, link, đường dẫn; token chia sẻ đã bị thu hồi |
-| 405 | Sai method HTTP (header `Allow` liệt kê method hợp lệ) |
-| 409 | Lệch `version` khi cập nhật hoặc lưu phiên bản; email hay username đã tồn tại |
-| 415 | Sai `Content-Type` (API nhận `application/json`) |
-| 503 | `/health` khi mất kết nối CSDL |
+---
 
 ## 5. Cách chạy
 
-### Chạy local bằng Docker Compose
+Cài [Docker Desktop](https://www.docker.com/products/docker-desktop/) và [Node.js](https://nodejs.org) 20.19 trở lên. Tại thư mục gốc của dự án, tạo file `.env`:
 
-Tạo `.env` từ [.env.example](.env.example) cho lần đầu. Chạy `openssl rand -hex 32` **bốn lần**, điền bốn giá trị riêng vào `POSTGRES_PASSWORD` (quản trị), `MIGRATOR_DB_PASSWORD` (Flyway), `APP_DB_PASSWORD` (ứng dụng) và `JWT_SECRET` (ký JWT). Compose kiểm tra cả bốn biến trước khi khởi động. Giữ `.env` ngoài Git.
+```bash
+cp .env.example .env
+openssl rand -hex 32              # chạy 4 lần, mỗi lần cho từng biến trong .env
+```
+
+Điền các giá trị vào trong file `.env`, rồi khởi động backend:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build --wait
-curl -fsS http://127.0.0.1:8080/api/v1/health
 ```
 
-File dev chỉ mở cổng trên loopback. `APP_PORT` mặc định là 8080 và `POSTGRES_PORT` là 5432. Để chạy song song nhiều môi trường, dùng `-p <tên>`, `--env-file <file>` và cổng khác nhau. Dùng cùng tên project và cặp file Compose khi chạy `down` để giữ đúng volume.
-
-**Chạy từ IDE với JDK 21.** Khởi động DB và chạy migration bằng lệnh bên dưới. Sau đó chạy `DiagramioApplication` với `SPRING_PROFILES_ACTIVE=dev` từ thư mục gốc, hoặc dùng Maven Wrapper.
+Khởi động frontend:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm migrate
-./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+cd web
+npm ci
+npm run dev
 ```
-
-Profile `dev` đọc `.env` theo cú pháp Java Properties. Dùng giá trị hex trực tiếp, tránh dấu nháy và nội suy shell. Chạy lại bước `migrate` sau khi thêm migration. Người dùng mới đăng ký qua `POST /api/v1/auth/register` hoặc giao diện web.
-
-### Triển khai và nâng cấp
-
-`docker compose up -d --build --wait` dùng profile `prod`. Nginx gateway là cổng public duy nhất (`GATEWAY_PORT`, mặc định `80`). App và PostgreSQL chỉ phục vụ trong mạng Compose. Chạy nhiều replica bằng `docker compose up -d --build --wait --scale app=3`. Gateway chia tải `least_conn` và giới hạn `/api/v1/auth/` theo IP, xem [ADR-001](docs/adr/001-nginx-nhieu-instance.md). Kiểm tra qua gateway bằng `curl http://localhost/api/v1/health`. Prod tắt Swagger và đọc cấu hình từ biến môi trường.
-
-- Compose chạy `postgres` → `db-init` → `migrate` → `app`. Flyway chạy trong container riêng. Chỉ app nhận `JWT_SECRET`. Bộ triển khai gồm cả `deploy/db/` và `src/main/resources/db/migration/`, được mount chỉ đọc.
-- **Khi nâng cấp volume cũ**, sao lưu và dừng bản app cũ trước. Giữ đúng tên project, `POSTGRES_DB`, `POSTGRES_USER` (bản cũ mặc định là `root`) và mật khẩu thực tế của volume. Bỏ các biến `SPRING_DATASOURCE_*` cũ trong IDE và `.env` để dev dùng role `diagramio_app`. V5 vô hiệu đăng nhập tài khoản mẫu, thu hồi refresh token và giữ dữ liệu liên quan. Access token đã phát hành có hiệu lực tới khi hết hạn, mặc định 15 phút.
-- **Đổi mật khẩu trên volume đã tạo**. Dùng `docker compose exec postgres psql -U <admin> -d <db>`, chạy `\password <role>` cho role cần đổi, cập nhật biến tương ứng rồi chạy lại Compose. Các role là quản trị viên, `diagramio_migrator` và `diagramio_app`. Script chỉ đặt mật khẩu lúc tạo role. Nếu volume dùng mật khẩu mặc định cũ, đổi mật khẩu quản trị trước khi đưa vào sử dụng.
-- **Thêm bảng**. Cấp quyền cần thiết cho `diagramio_app` trong [afterMigrate.sql](deploy/db/callbacks/afterMigrate.sql). Xem [ADR-012](docs/adr/012-file-deploy-va-secret.md) để biết cách kiểm tra quyền.
-
-### Giới hạn request và môi trường kiểm thử của A
-
-API trả `413` dạng JSON khi toàn bộ body vượt **2.162.688 byte** (2 MiB + 64 KiB).
-Giới hạn riêng của `data` vẫn là 2 MiB. Nếu request vừa giới hạn HTTP nhưng `data` quá lớn,
-API trả `400`. Xem [ADR-011](docs/adr/011-gioi-han-body-413.md).
-
-Dùng file `.env` đã chuẩn bị ở trên và project riêng để thử cả đường trực tiếp lẫn qua Nginx.
-
-```sh
-docker compose -p a -f docker-compose.yml -f docker-compose.a.yml up --build --wait
-```
-
-Các cổng chỉ mở trên `127.0.0.1`. App dùng `18080`, Actuator dùng `18081`, Nginx dùng `18082`.
-Chạy [notebook triển khai](notebooks/diagramio-deploy.ipynb) với Python và `requests`.
-Nếu đổi cổng, đặt cùng biến `A_APP_PORT`, `A_MANAGEMENT_PORT`, `A_GATEWAY_PORT` trong môi trường
-của Compose và notebook. Dừng môi trường bằng `docker compose -p a -f docker-compose.yml -f docker-compose.a.yml down`.
-
-`docker-compose.a.yml` cố định cổng của một app. Để đo nhiều replica, chỉ dùng file prod và mở gateway trên loopback:
-
-```sh
-GATEWAY_PORT=127.0.0.1:18082 docker compose -p a up --build --wait --scale app=3
-```
-
-Với ít nhất hai replica, xem [cách cập nhật từng app](docs/adr/002-graceful-shutdown-rolling-update.md).
-Để bật lưu WAL và kiểm tra khôi phục PostgreSQL, xem [hướng dẫn PITR](docs/adr/018-backup-replica-sharding-db.md).
-
-### Thử API ở môi trường dev
-
-```bash
-PASSWORD=$(openssl rand -hex 24)
-ACCOUNT=$(jq -n --arg name "demo-$(openssl rand -hex 6)" --arg pw "$PASSWORD" \
-  '{username: $name, email: ($name + "@example.com"), password: $pw}')
-curl -fsS http://127.0.0.1:8080/api/v1/auth/register -H "Content-Type: application/json" -d "$ACCOUNT"
-TOKEN=$(curl -fsS http://127.0.0.1:8080/api/v1/auth/login -H "Content-Type: application/json" \
-  -d "$(echo "$ACCOUNT" | jq 'del(.username)')" | jq -r .accessToken)
-curl -fsS http://127.0.0.1:8080/api/v1/diagrams -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" -d '{"title":"Shop ERD","diagramType":"ERD"}'
-```
-
-Một số việc thường làm khác:
-
-- Chạy test: `./mvnw test` (cần Docker đang chạy). Có ba nhóm test:
-  - Unit test và test controller (MockMvc): chạy được ở mọi máy.
-  - Test CSDL trong `infrastructure` (Testcontainers): không có Docker thì tự bỏ qua.
-  - Test E2E hộp đen trong `src/test/java/com/diagramio/e2e`: khởi động cả app trên cổng ngẫu nhiên với PostgreSQL thật và chỉ gọi API qua HTTP, kiểm tra mọi endpoint với từng vai trò (chủ, link edit, link view, người khác, khách). Nhóm này cố ý báo lỗi khi không có Docker để không "xanh giả". Chạy riêng: `./mvnw test -Dtest='com.diagramio.e2e.**'`; bỏ qua: `./mvnw test -Dtest='!com.diagramio.e2e.**'`.
-  - Dùng JDK mới hơn 21 (ví dụ 25) thì thêm `-DargLine="-Dnet.bytebuddy.experimental=true"` để Mockito chạy được.
-- Xuất lại đặc tả API sau khi đổi endpoint (app đang chạy): `curl -o docs/openapi.yaml http://localhost:8080/v3/api-docs.yaml`. Khóa được sắp xếp cố định và server dùng URL tương đối. CI xuất lại đặc tả từ ứng dụng vừa build và báo lỗi nếu bản xuất khác `docs/openapi.yaml` trong commit.
-- Thay đổi CSDL: thêm file migration mới dạng `V<số>__mo_ta.sql` (hai dấu gạch dưới) trong `src/main/resources/db/migration`, không sửa các file đã có.
-
-## 6. Kiểm thử tải trên Kaggle
-
-Link notebook: https://www.kaggle.com/code/minhwayne/diagramio
-
-Toàn bộ hệ thống gồm ứng dụng Spring Boot (Java 21), CSDL PostgreSQL 16 và công cụ Locust (headless) được khởi chạy trực tiếp trên cùng một Kaggle Notebook (`localhost:8080`). Việc kiểm thử trên `localhost` giúp loại bỏ hoàn toàn độ trễ đường truyền Internet và đo lường chính xác hiệu năng thực tế của Backend. Kết quả dưới đây là mốc baseline; pha 2 cần chạy lại cùng cấu hình và kịch bản để so sánh.
-
-| Thông số | Giá trị |
-|---|---|
-| Máy | Kaggle Notebook CPU: 4 vCPU, 31 GB RAM |
-| Phần mềm | Java 21, PostgreSQL 16, Locust (Python 3.13) |
-| Mã nguồn được đo | commit `ca41f27` (trước khi merge PR #14) |
-| Dữ liệu ban đầu | Pre-seed sẵn 100 tài khoản cố định vào CSDL trước khi đo |
-| Kịch bản | Mỗi Virtual User đăng nhập 1 lần duy nhất lúc khởi tạo (`on_start`), sau đó chạy lặp liên tục chuỗi 5 bước nghiệp vụ (Tạo sơ đồ → Sửa & Snapshot → Khôi phục → Tạo link chia sẻ → Truy cập link chia sẻ) cho đến hết thời gian đo. |
-
-### Cách chạy trên Kaggle Notebook:
-1. Cài đặt JDK 21, PostgreSQL 16 và Locust (`pip install locust`).
-2. Chuyển cơ chế xác thực PostgreSQL sang `trust` cho `localhost` và tạo database `diagramio`.
-3. Clone repository, build ứng dụng bằng `./mvnw clean package -DskipTests` và chạy `java -jar target/diagramio-0.0.1-SNAPSHOT.jar &` (Flyway tự động tạo bảng).
-4. Khởi tạo dữ liệu mẫu (Pre-seed 100 users) và thực thi script Locust đo tải ở các mức 10, 50, 100 users.
-
----
-
-### Kết quả kiểm thử chi tiết theo từng mức tải
-
-#### Mức tải 10 Users (Tải nhẹ)
-* **Tổng RPS:** 329.78 requests/s | **Tổng Tỉ lệ lỗi:** 0.0% | **p95 Tổng:** 7 ms | **p99 Tổng:** 9 ms
-
-| Phương thức & Endpoint | RPS | p95 (ms) | p99 (ms) | Tỉ lệ lỗi |
-|---|---|---|---|---|
-| POST /api/v1/auth/login *(on_start)* | 0.06 | 320 | 320 | 0.0% |
-| POST /api/v1/diagrams | 54.98 | 6 | 8 | 0.0% |
-| PUT /api/v1/diagrams/[id] | 54.97 | 7 | 9 | 0.0% |
-| POST /api/v1/diagrams/[id]/versions | 54.97 | 7 | 9 | 0.0% |
-| POST /api/v1/diagrams/[id]/versions/[version_id]/restore | 54.95 | 8 | 10 | 0.0% |
-| POST /api/v1/diagrams/[id]/shares | 54.93 | 7 | 9 | 0.0% |
-| GET /api/v1/shares/[token] | 54.93 | 5 | 6 | 0.0% |
-
----
-
-#### Mức tải 50 Users (Tải trung bình)
-* **Tổng RPS:** 736.22 requests/s | **Tổng Tỉ lệ lỗi:** 0.0% | **p95 Tổng:** 46 ms | **p99 Tổng:** 56 ms
-
-| Phương thức & Endpoint | RPS | p95 (ms) | p99 (ms) | Tỉ lệ lỗi |
-|---|---|---|---|---|
-| POST /api/v1/auth/login *(on_start)* | 0.28 | 490 | 500 | 0.0% |
-| POST /api/v1/diagrams | 122.78 | 46 | 56 | 0.0% |
-| PUT /api/v1/diagrams/[id] | 122.72 | 47 | 57 | 0.0% |
-| POST /api/v1/diagrams/[id]/versions | 122.70 | 40 | 50 | 0.0% |
-| POST /api/v1/diagrams/[id]/versions/[version_id]/restore | 122.64 | 46 | 58 | 0.0% |
-| POST /api/v1/diagrams/[id]/shares | 122.58 | 46 | 58 | 0.0% |
-| GET /api/v1/shares/[token] | 122.53 | 44 | 53 | 0.0% |
-
----
-
-#### Mức tải 100 Users (Tải cao)
-* **Tổng RPS:** 747.49 requests/s | **Tổng Tỉ lệ lỗi:** 0.0% | **p95 Tổng:** 110 ms | **p99 Tổng:** 130 ms
-
-| Phương thức & Endpoint | RPS | p95 (ms) | p99 (ms) | Tỉ lệ lỗi |
-|---|---|---|---|---|
-| POST /api/v1/auth/login *(on_start)* | 0.56 | 590 | 660 | 0.0% |
-| POST /api/v1/diagrams | 124.68 | 110 | 130 | 0.0% |
-| PUT /api/v1/diagrams/[id] | 124.59 | 110 | 130 | 0.0% |
-| POST /api/v1/diagrams/[id]/versions | 124.54 | 100 | 120 | 0.0% |
-| POST /api/v1/diagrams/[id]/versions/[version_id]/restore | 124.48 | 110 | 130 | 0.0% |
-| POST /api/v1/diagrams/[id]/shares | 124.38 | 110 | 130 | 0.0% |
-| GET /api/v1/shares/[token] | 124.26 | 110 | 120 | 0.0% |
-
----
-
-### Nhận xét & Đánh giá hiệu năng Baseline
-1. **Thông lượng tối đa (Maximum Throughput):** Sau khi giải phóng được điểm nghẽn BCrypt login lặp lại, thông lượng hệ thống đạt mốc ngưỡng giới hạn ~747 - 750 RPS trên cấu hình 4 vCPU của Kaggle.
-2. **Độ trễ:** 
-   * Ở mức 10 users: Độ trễ phản hồi thấp, p95 chỉ từ 5ms – 8ms.
-   * Ở mức 50 users: Độ trễ giữ ổn định ở mốc 40ms – 47ms.
-   * Ở mức 100 users: Tổng RPS bắt đầu chạm trần bão hòa (~747 req/s), độ trễ p95 tăng lên 100ms – 110ms nhưng hệ thống vẫn phản hồi dưới 0.15s.
-3. **Độ tin cậy:** Tỉ lệ lỗi ghi nhận 0.0% trên toàn bộ 3 mức tải, khẳng định tính toàn vẹn dữ liệu và khả năng quản lý connection pool của Spring Boot + PostgreSQL vận hành rất chính xác.
-
-## 7. Hướng cải tiến cho pha 2
-
-Baseline cố ý chưa tối ưu. Các hướng dưới đây đều đo được trước và sau bằng cùng kịch bản ở mục 6.
-
-| Thuộc tính | Hiện trạng | Hướng cải tiến |
-|---|---|---|
-| Hiệu năng truy vấn | Chỉ có index trên `diagrams.owner_id`. Tìm theo tên dùng `LIKE '%...%'` nên phải quét toàn bộ sơ đồ của người dùng | Thêm index cho `diagram_shares.diagram_id` và `diagrams.is_public`; dùng `pg_trgm` cho tìm kiếm theo tên |
-| Hiệu năng danh sách | API danh sách không trả `data` nhưng vẫn đọc cả cột này (tới 2 MB mỗi sơ đồ). Mỗi lần lấy danh sách có thể chạy tới 4 câu lệnh (hai lần SELECT, hai lần COUNT) | Chỉ đọc các cột cần thiết; gộp phần đếm vào một câu lệnh hoặc chuyển sang phân trang theo con trỏ, kèm sắp xếp theo `updated_at` |
-| Hiệu năng đọc | Mọi lần xem sơ đồ và mọi request có `X-Share-Token` đều truy vấn CSDL | Cache sơ đồ hay được đọc và kết quả tra token (Caffeine khi chạy một bản, Redis khi chạy nhiều bản), xóa cache khi sơ đồ được sửa hoặc link bị thu hồi |
-| Dung lượng dữ liệu | Mỗi lần sửa gửi lại toàn bộ `data`; mỗi phiên bản lưu nguyên một bản sao `data` | Nén response bằng gzip; chỉ gửi phần thay đổi (JSON Patch); lưu phiên bản dạng phần khác biệt hoặc nén |
-| Khả năng mở rộng | Chạy một bản app. App không giữ trạng thái phiên (JWT), khóa và `version` nằm trong CSDL | Chạy nhiều bản app sau load balancer (ví dụ `docker compose up --scale app=3` cùng nginx); khi CSDL thành nút thắt thì thêm bản sao chỉ đọc và chỉnh pool kết nối |
-| Cộng tác thời gian thực | Hai người cùng sửa thì người lưu sau nhận 409 và phải tải lại sơ đồ | Dùng CRDT (ví dụ Yjs hoặc Automerge) qua WebSocket để các thay đổi tự gộp mà không mất dữ liệu; cấp danh tính khách cho từng người mở link để biết ai đang sửa; khi chạy nhiều bản app cần kênh đồng bộ chung giữa các bản (ví dụ Redis pub/sub) |
-| Bảo mật | Không giới hạn số lần đăng nhập sai; link chia sẻ không có hạn dùng; chưa cấu hình CORS nên frontend ở domain khác chưa gọi được API | Giới hạn tần suất đăng nhập; phát hiện refresh token bị dùng lại để thu hồi cả chuỗi token; cho link chia sẻ có thời hạn; cấu hình CORS chỉ cho phép domain của frontend |
-| Đo lường | Chỉ có `/health` | Thêm Spring Boot Actuator và Prometheus để theo dõi thời gian xử lý, pool kết nối, tỉ lệ lỗi trong lúc kiểm thử tải |
-
-## 8. Tài liệu liên quan
-
-- [docs/openapi.yaml](docs/openapi.yaml): đặc tả API dạng OpenAPI 3.1. Xem trực quan bằng cách mở file trong [Swagger Editor](https://editor.swagger.io) (File, Import file) hoặc extension OpenAPI của VS Code.
-- [docs/luong-nghiep-vu.md](docs/luong-nghiep-vu.md): flowchart các luồng xác thực, phân quyền, cập nhật sơ đồ, phiên bản và chia sẻ.
