@@ -15,7 +15,8 @@ import org.testcontainers.containers.GenericContainer;
 
 /**
  * Bật cache sơ đồ Redis (ADR-006) và đi qua HTTP: đọc lặp lại trúng cache, còn mọi thay đổi (sửa, đổi công khai,
- * khôi phục, xóa) đều thấy ngay ở lần đọc sau với đúng mã trạng thái như khi tắt cache.
+ * khôi phục, xóa) đều thấy ngay ở lần đọc sau với đúng mã trạng thái như khi tắt cache. Lớp con chạy lại cùng các
+ * kịch bản với {@code caffeine} và {@code tiered}.
  */
 @TestPropertySource(properties = "app.features.cache.mode=redis")
 class DiagramCacheE2eTest extends E2eTestBase {
@@ -135,7 +136,8 @@ class DiagramCacheE2eTest extends E2eTestBase {
         assertError(get(API + "/diagrams/" + id).as(registerAndLogin()).send(), 403);
 
         assertThat(gets("hit") + gets("miss")).isEqualTo(before);
-        assertThat(meterRegistry.find("diagramio.cache.failures").tag("cache", "diagram").meters()).hasSize(2);
+        assertThat(meterRegistry.find("diagramio.cache.failures").tag("cache", "diagram").meters())
+                .hasSize(usesRedis() ? 2 : 0);
     }
 
     /** Ghi Redis chạy nền: đọc lại tới khi một lượt trúng cache. */
@@ -147,10 +149,17 @@ class DiagramCacheE2eTest extends E2eTestBase {
             }
             Thread.sleep(100);
         }
-        throw new AssertionError("không có lượt nào trúng cache Redis");
+        throw new AssertionError("không có lượt nào trúng cache");
     }
 
+    /** Cộng mọi tầng cache (nhãn layer) của một kết quả hit hay miss. */
     private double gets(String result) {
-        return meterRegistry.get("cache.gets").tag("cache", "diagram").tag("result", result).functionCounter().count();
+        return meterRegistry.find("cache.gets").tag("cache", "diagram").tag("result", result).meters().stream()
+                .mapToDouble(meter -> meter.measure().iterator().next().getValue())
+                .sum();
+    }
+
+    protected boolean usesRedis() {
+        return true;
     }
 }

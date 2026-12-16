@@ -16,7 +16,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * Cache sơ đồ (kèm data) bọc ngoài {@link DiagramRepository} thật (ADR-006). Domain không biết có cache:
- * {@code config} chỉ bọc khi bật {@code app.features.cache.mode}. Nơi lưu là {@link DiagramCacheStore} (Redis).
+ * {@code config} chỉ bọc khi bật {@code app.features.cache.mode}. Nơi lưu là {@link DiagramCacheStore}: bộ nhớ
+ * của instance (Caffeine), Redis, hoặc cả hai tầng.
  *
  * <p><b>Khóa là (id, version), không phải id.</b> Mỗi lần đọc vẫn hỏi CSDL một truy vấn nhẹ
  * {@link DiagramRepository#findAccessInfo} (id, owner, công khai, version; không đọc data), rồi mới lấy nội dung
