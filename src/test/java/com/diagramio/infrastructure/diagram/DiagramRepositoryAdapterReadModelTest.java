@@ -42,11 +42,11 @@ class DiagramRepositoryAdapterReadModelTest {
 
     @Test
     void accessOnReadsProjectionOnly() {
-        when(repository.findAccessById(ID)).thenReturn(Optional.of(new DiagramAccessRow(ID, OWNER, true)));
+        when(repository.findAccessById(ID)).thenReturn(Optional.of(new DiagramAccessRow(ID, OWNER, true, 3)));
 
         Optional<DiagramAccessInfo> info = adapter(ReadModelProperties.allOn()).findAccessInfo(ID);
 
-        assertThat(info).contains(new DiagramAccessInfo(ID, OWNER, true));
+        assertThat(info).contains(new DiagramAccessInfo(ID, OWNER, true, 3));
         verify(repository, never()).findById(any());
     }
 
@@ -56,7 +56,7 @@ class DiagramRepositoryAdapterReadModelTest {
 
         Optional<DiagramAccessInfo> info = adapter(ReadModelProperties.allOff()).findAccessInfo(ID);
 
-        assertThat(info).contains(new DiagramAccessInfo(ID, OWNER, true));
+        assertThat(info).contains(new DiagramAccessInfo(ID, OWNER, true, 3));
         verify(repository, never()).findAccessById(any());
     }
 
@@ -130,7 +130,7 @@ class DiagramRepositoryAdapterReadModelTest {
 
     @Test
     void listFlagDoesNotAffectAccessCheckAndViceVersa() {
-        when(repository.findAccessById(ID)).thenReturn(Optional.of(new DiagramAccessRow(ID, OWNER, true)));
+        when(repository.findAccessById(ID)).thenReturn(Optional.of(new DiagramAccessRow(ID, OWNER, true, 3)));
         when(repository.findByIsPublicTrue(any(), eq(DiagramEntity.class)))
                 .thenAnswer(call -> new PageImpl<>(List.of(entity()), call.getArgument(0, Pageable.class), 1));
         DiagramRepositoryAdapter onlyListOff = adapter(new ReadModelProperties(true, false, true));

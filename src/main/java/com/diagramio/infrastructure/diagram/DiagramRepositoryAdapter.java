@@ -64,7 +64,7 @@ public class DiagramRepositoryAdapter implements DiagramRepository {
             return repository.findById(id).map(mapper::toDomain).map(Diagram::accessInfo);
         }
         return repository.findAccessById(id)
-                .map(row -> new DiagramAccessInfo(row.id(), row.ownerId(), row.isPublic()));
+                .map(row -> new DiagramAccessInfo(row.id(), row.ownerId(), row.isPublic(), row.version()));
     }
 
     @Override

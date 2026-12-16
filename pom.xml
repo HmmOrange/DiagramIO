@@ -77,6 +77,18 @@
             <artifactId>bucket4j_jdk17-core</artifactId>
             <version>${bucket4j.version}</version>
         </dependency>
+        <!-- Cache sơ đồ dùng chung giữa các instance (ADR-006). Dùng thẳng Lettuce, không dùng
+             spring-boot-starter-data-redis để không kéo auto-config và health indicator Redis vào
+             khi cache tắt. Phiên bản do Spring Boot quản lý. -->
+        <dependency>
+            <groupId>io.lettuce</groupId>
+            <artifactId>lettuce-core</artifactId>
+        </dependency>
+        <!-- Cache sơ đồ trong bộ nhớ từng instance (ADR-006, mode caffeine/tiered); phiên bản do Spring Boot quản lý -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>

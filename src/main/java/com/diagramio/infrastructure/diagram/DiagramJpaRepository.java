@@ -8,7 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface DiagramJpaRepository extends JpaRepository<DiagramEntity, UUID> {
 
-    /** Chỉ SELECT id, owner_id, is_public để kiểm tra quyền, không đọc cột data. */
+    /** Chỉ SELECT id, owner_id, is_public, version để kiểm tra quyền, không đọc cột data. */
     Optional<DiagramAccessRow> findAccessById(UUID id);
 
     // Projection động: truyền DiagramSummaryRow.class để chỉ SELECT cột tóm tắt (không đọc data);

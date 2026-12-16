@@ -310,7 +310,7 @@ class JpaRepositoriesIntegrationTest {
         Diagram diagram = newDiagram();
 
         assertThat(diagramRepository.findAccessInfo(diagram.getId())).get()
-                .isEqualTo(new DiagramAccessInfo(diagram.getId(), SEED_USER, false));
+                .isEqualTo(new DiagramAccessInfo(diagram.getId(), SEED_USER, false, diagram.getVersion()));
         assertThat(diagramRepository.findAccessInfo(UUID.randomUUID())).isEmpty();
     }
 
