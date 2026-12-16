@@ -4,8 +4,9 @@
 - **Người phụ trách:** C
 - **Mục PLAN:** 6 (tầng 4, P2)
 - **Phụ thuộc:** ADR-001, ADR-003, ADR-016, ADR-026
-- **Cờ:** `app.features.cache.mode=off|redis` (mặc định `off`), `app.features.cache.ttl` (mặc định `1h`);
-  kết nối ở `app.cache.redis.url`, `app.cache.redis.timeout`
+- **Cờ:** `app.features.cache.mode=off|caffeine|redis|tiered` (mặc định `off`); Redis:
+  `app.features.cache.ttl` (mặc định `1h`), kết nối ở `app.cache.redis.url`, `app.cache.redis.timeout`; bộ nhớ:
+  `app.features.cache.maxsize` (mặc định `64MB`), `app.features.cache.expireafteraccess` (mặc định `10m`)
 
 ## Bối cảnh
 
@@ -14,8 +15,9 @@
 thêm cache, với điều kiện chạy nhiều instance thì cache phải đúng trên mọi instance, và chỉ giữ lại khi số đo
 chứng minh có lợi.
 
-Bản này làm Redis trước (cache dùng chung mọi instance). Caffeine trong từng instance đã được thử riêng ở nhánh
-`perf/caffeine-diagram-cache` và chưa gộp vào đây.
+Có ba cách giữ cache, chọn bằng cờ để đo cạnh nhau trên cùng một bản code: trong bộ nhớ từng instance
+(Caffeine), dùng chung mọi instance (Redis), hoặc hai tầng (Caffeine trước, Redis sau). Hai cách đầu đã được đo
+riêng ở nhánh `perf/caffeine-diagram-cache` và `perf/redis-diagram-cache`.
 
 ## Quyết định
 
@@ -37,7 +39,10 @@ Bản này làm Redis trước (cache dùng chung mọi instance). Caffeine tron
 3. **Decorator ở `infrastructure`.** `CachingDiagramRepository` bọc `DiagramRepositoryAdapter` và dùng một
    `DiagramCacheStore`. `RedisDiagramCacheStore` là bản cài đặt bằng Lettuce, dùng thẳng `lettuce-core` (không
    dùng `spring-boot-starter-data-redis`, để khi cache tắt không có auto-config hay health indicator Redis).
-   `CacheConfig` chỉ đăng ký các bean này khi `mode=redis`.
+   `CaffeineDiagramCacheStore` giữ sơ đồ trong bộ nhớ instance, giới hạn theo byte ước lượng của JSON
+   (`maxsize`) và bỏ entry lâu không đọc (`expireafteraccess`); mỗi lần đọc trả bản sao.
+   `TieredDiagramCacheStore` ghép hai cái trên (quyết định 12). `CacheConfig` chỉ tạo nơi lưu mà `mode` cần; khi
+   `mode=off` không tạo bean cache nào.
 4. **Giá trị nhị phân gọn** (`DiagramBinaryCodec`): JSON ghi nguyên UTF-8, các trường khác độ dài cố định, byte
    đầu là phiên bản định dạng. Đổi định dạng thì tăng phiên bản: entry cũ bị coi là miss, không cần xóa Redis.
 5. **Redis chỉ là cache:** không lưu xuống đĩa (`--save ""`, `--appendonly no`), giới hạn bằng `maxmemory`, đầy
@@ -54,10 +59,18 @@ Bản này làm Redis trước (cache dùng chung mọi instance). Caffeine tron
    (PostgreSQL sắp lại khóa). Nếu đưa vào cache, cùng một version sẽ trả JSON khác nhau tùy có trúng cache không.
 9. **Single-flight trong từng instance:** nhiều request cùng miss một khóa thì chỉ một request đọc CSDL, các
    request kia chờ kết quả đó và nhận bản sao riêng (service sửa thẳng object nhận được).
-10. **Metric:** `cache_gets_total{cache="diagram",result="hit|miss"}` (cùng tên metric cache chuẩn của
-    Micrometer) và `diagramio_cache_failures_total{cache="diagram",kind="error|bypass"}`.
+10. **Metric theo tầng**, nhãn `layer="local|redis"`: `cache_gets_total{cache="diagram",layer,result="hit|miss"}`
+    (cùng tên metric cache chuẩn của Micrometer); tầng `local` thêm `cache_evictions_total`, `cache_size`,
+    `diagramio_cache_weight_bytes`; tầng `redis` thêm `diagramio_cache_failures_total{kind="error|bypass"}`. Ở
+    `tiered`, lượt phải đọc CSDL là `miss` của tầng `redis`; tỉ lệ trúng chung là tổng `hit` hai tầng chia cho
+    số lượt hỏi tầng `local`.
 11. **Compose của C:** service `redis` (`redis:7.4-alpine`, non-root, read-only, không mở cổng) trong
     [docker-compose.c.yml](../../docker-compose.c.yml) dưới profile `redis`; `REDIS_MAXMEMORY` mặc định `256mb`.
+    `mode=caffeine` không cần profile này.
+12. **Hai tầng (`tiered`):** đọc bộ nhớ instance trước; trượt thì hỏi Redis, thấy thì chép về bộ nhớ để lần sau
+    khỏi qua mạng; trượt cả hai mới đọc CSDL rồi ghi vào cả hai tầng. Xóa version cũ khi lưu cũng làm ở cả hai
+    tầng. Khóa `(id, version)` nên tầng bộ nhớ không bao giờ giữ bản cũ, không cần báo xóa giữa các instance.
+    Redis lỗi thì tầng bộ nhớ vẫn phục vụ.
 
 ## Phương án đã cân nhắc
 
@@ -65,14 +78,17 @@ Bản này làm Redis trước (cache dùng chung mọi instance). Caffeine tron
 |---|---|---|---|
 | Redis, khóa `(id, version)`, kiểm version bằng truy vấn nhẹ | Đúng với N instance mà không cần báo xóa; một bản dữ liệu cho mọi instance | Vẫn một truy vấn mỗi request; mỗi lần trúng vẫn kéo cả JSON qua mạng; thêm một dịch vụ phải vận hành | Chọn |
 | Redis, khóa theo `id`, xóa sau commit | Bỏ được truy vấn nhẹ | Phải xóa đúng lúc ở mọi đường ghi; có khoảng đọc được dữ liệu cũ hoặc quyền cũ | Loại |
-| Caffeine trong từng instance | Trúng cache không qua mạng | Mỗi instance tự làm đầy cache riêng; RAM nhân theo số instance | Thử riêng ở nhánh `perf/caffeine-diagram-cache` |
-| Caffeine trước, Redis sau (hai tầng) | Gộp ưu điểm hai loại | Phức tạp hơn; chưa có số đo cho từng loại | Hoãn tới khi đo xong từng loại |
+| Caffeine trong từng instance | Trúng cache không qua mạng | Mỗi instance tự làm đầy cache riêng; RAM nhân theo số instance | Có, `mode=caffeine` |
+| Caffeine trước, Redis sau (hai tầng) | Sơ đồ hot trúng bộ nhớ không qua mạng; instance mới chép từ Redis thay vì đọc CSDL; Redis lỗi vẫn còn tầng bộ nhớ | RAM cả hai nơi; thêm một tầng để theo dõi | Có, `mode=tiered` |
 | Spring `@Cacheable` | Ít code | Annotation Spring trong domain service, vi phạm AGENTS.md; khó khóa theo version | Loại |
 | ETag/304 (ADR-008) | Không gửi lại sơ đồ chưa đổi | Chỉ giúp client có bản cũ | Bổ sung, không thay thế |
 
 ## Hệ quả
 
-- Cache tắt mặc định; bật bằng `APP_FEATURES_CACHE_MODE=redis` và `--profile redis` trong compose của C.
+- Cache tắt mặc định; bật bằng `APP_FEATURES_CACHE_MODE=caffeine|redis|tiered`, hai chế độ sau cần thêm
+  `--profile redis` trong compose của C.
+- `caffeine` và `tiered` tốn RAM mỗi instance khoảng 2 lần `maxsize` (bản giữ trong cache cộng rác chờ GC), cần
+  tăng `mem_limit` của app tương ứng.
 - Mỗi lượt trúng cache vẫn gửi cả JSON từ Redis qua mạng tới app rồi tới client. Cache giảm việc của PostgreSQL,
   không giảm việc app phải gửi sơ đồ đi (xem Kiểm chứng).
 - Redis là thêm một dịch vụ: phải theo dõi bộ nhớ, hit ratio, lỗi. Redis chết không làm lỗi request nhưng toàn bộ
@@ -87,14 +103,16 @@ Bản này làm Redis trước (cache dùng chung mọi instance). Caffeine tron
 
   | Test | Nội dung | Kết quả |
   |---|---|---|
+  | `CaffeineDiagramCacheStoreTest` (4) | Trả bản sao đúng version, xóa đúng version, không lưu khi thiếu id/version, giới hạn theo byte | Đạt |
+  | `TieredDiagramCacheStoreTest` (5) | Trúng bộ nhớ không hỏi Redis; instance khác lấy từ Redis một lần rồi từ bộ nhớ; trượt cả hai; xóa ở cả hai tầng; Redis lỗi thì bộ nhớ vẫn phục vụ | Đạt |
   | `CachingDiagramRepositoryTest` (17) | Trúng cache, instance thứ hai đọc được thứ instance đầu đã lưu, thay đổi ở nơi khác, đổi riêng tư, đã xóa, service sửa object trả về, xóa khóa version cũ khi lưu, không dùng cache trong transaction, nơi lưu chết thì đọc CSDL, single-flight và truyền lỗi, đổi version giữa hai truy vấn, 401/403 không đọc `data` | Đạt |
   | `RedisDiagramCacheStoreTest` (4, Redis thật) | Lưu và đọc lại kèm TTL, xóa đúng version, entry hỏng là miss mà không bỏ qua Redis, Redis không kết nối được thì miss và bỏ qua một lúc | Đạt |
   | `DiagramBinaryCodecTest` (3) | Giữ đủ trường, Unicode, nano giây, null; sai định dạng | Đạt |
   | `DiagramCacheIntegrationTest` (9, PostgreSQL và Redis thật) | Hai instance dùng chung Redis: instance 2 trúng thứ instance 1 lưu; sửa, đổi riêng tư, xóa, PUT cũ (409), khôi phục ở instance này thấy ngay ở instance kia; Redis chết vẫn đọc được | Đạt |
-  | `DiagramCacheE2eTest` (7, HTTP) | Như trên qua HTTP với đúng mã trạng thái; 401/403 không chạm cache; metric có mặt | Đạt |
-  | `CacheConfigTest` (5) | Tắt thì không có bean Redis; bật thì khởi động được khi Redis chưa chạy; giá trị sai làm app không khởi động | Đạt |
+  | `DiagramCacheE2eTest`, `CaffeineDiagramCacheE2eTest`, `TieredDiagramCacheE2eTest` (7 mỗi chế độ, HTTP) | Như trên qua HTTP với đúng mã trạng thái, ở cả `redis`, `caffeine`, `tiered`; 401/403 không chạm cache; metric có mặt | Đạt |
+  | `CacheConfigTest` (8) | Tắt thì không có bean cache; mỗi chế độ chỉ tạo nơi lưu nó cần và metric đúng tầng; bật Redis thì khởi động được khi Redis chưa chạy; giá trị sai (kể cả của tầng đang dùng) làm app không khởi động | Đạt |
 
-- **Đo hiệu năng** (2026-12-16, Docker Desktop 4 CPU / 9,7 GB, một máy):
+- **Đo hiệu năng của `redis`** (2026-12-16, Docker Desktop 4 CPU / 9,7 GB, một máy):
   - Dữ liệu: 2500 sơ đồ, khoảng 345 MB JSON (60 % 20 KB, 30 % 150 KB, 10 % 800 KB). Mỗi kịch bản 16 luồng,
     20 giây, sau 10 giây làm nóng; mỗi cấu hình 2 lượt xếp ABBA, Redis tạo mới (rỗng) ở mỗi cấu hình.
   - Kịch bản: **Z** đọc theo Zipf (s = 1, vài sơ đồ rất hay được xem); **U** đọc ngẫu nhiên đều (xấu nhất cho
@@ -134,4 +152,4 @@ Bản này làm Redis trước (cache dùng chung mọi instance). Caffeine tron
     hay đọc, và theo dõi hit ratio trên Prometheus.
 - **Chưa kiểm (để chuyển `Accepted`):** đo trên nhiều máy thật (Redis và PostgreSQL ở máy riêng), dữ liệu thật
   ít lặp lại hơn (dữ liệu đo nén rất mạnh trong PostgreSQL), so với ETag (ADR-008) và với Caffeine trên cùng một
-  lượt đo.
+  lượt đo; đo `tiered`.
